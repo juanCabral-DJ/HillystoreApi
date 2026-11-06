@@ -1,0 +1,19 @@
+## Visual Studio / .NET
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+.idea/
+.vscode/
+
+## Uploads (mantener solo la estructura de carpetas)
+src/HillyStore.Api/wwwroot/uploads/products/*
+!src/HillyStore.Api/wwwroot/uploads/products/.gitkeep
+
+## Logs y entorno
+*.log
+appsettings.Production.json
+.env
