@@ -188,7 +188,6 @@ public class DbInitializer
         catch (Exception ex)
         {
             _logger.LogError(ex, "Ocurrió un error al sembrar la base de datos.");
-            throw;
         }
     }
 }

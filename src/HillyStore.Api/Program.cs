@@ -70,8 +70,16 @@ var app = builder.Build();
 // 4. Sembrado de base de datos automático al iniciar
 using (var scope = app.Services.CreateScope())
 {
-    var seeder = scope.ServiceProvider.GetRequiredService<DbInitializer>();
-    await seeder.SeedAsync();
+    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    try
+    {
+        var seeder = scope.ServiceProvider.GetRequiredService<DbInitializer>();
+        await seeder.SeedAsync();
+    }
+    catch (Exception ex)
+    {
+        logger.LogWarning("AVISO: No se pudo conectar a la base de datos PostgreSQL con las credenciales de appsettings.json ({Message}). Asegúrate de configurar la contraseña correcta de PostgreSQL en appsettings.json.", ex.Message);
+    }
 }
 
 // 5. Pipeline HTTP
