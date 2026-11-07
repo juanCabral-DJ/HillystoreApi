@@ -5,6 +5,7 @@ using HillyStore.Application.DTOs;
 using HillyStore.Domain.Entities;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using ValidationException = HillyStore.Application.Common.Exceptions.ValidationException;
 
 namespace HillyStore.Api.Endpoints.Admin;
 
