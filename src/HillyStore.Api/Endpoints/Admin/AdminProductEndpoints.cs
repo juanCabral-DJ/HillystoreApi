@@ -99,10 +99,11 @@ public static class AdminProductEndpoints
             .OrderByDescending(p => p.CreatedAt)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(p => new ProductListItemDto(
+            .Select(p => new ProductDetailDto(
                 p.Id,
                 p.Name,
                 p.Slug,
+                p.Description,
                 p.Price,
                 p.Audience,
                 p.IsAvailable,
@@ -111,12 +112,14 @@ public static class AdminProductEndpoints
                 p.Category.Name,
                 p.Category.Slug,
                 p.Category.UsesSizes,
-                p.Images.OrderBy(i => i.SortOrder).Select(i => i.Url).FirstOrDefault(),
-                p.Sizes.Where(s => s.InStock).Select(s => s.Label).ToList()
+                p.Sizes.Select(s => new ProductSizeDto(s.Id, s.Label, s.InStock)).ToList(),
+                p.Images.OrderBy(i => i.SortOrder).Select(i => new ProductImageDto(i.Id, i.Url, i.SortOrder, i.IsPrimary)).ToList(),
+                p.CreatedAt,
+                p.UpdatedAt
             ))
             .ToListAsync(cancellationToken);
 
-        return TypedResults.Ok(new PaginatedResponse<ProductListItemDto>(items, totalCount, page, pageSize));
+        return TypedResults.Ok(new PaginatedResponse<ProductDetailDto>(items, totalCount, page, pageSize));
     }
 
     private static async Task<IResult> GetAdminProductById(
