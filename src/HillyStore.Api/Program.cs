@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using HillyStore.Api.Endpoints.Admin;
 using HillyStore.Api.Endpoints.Auth;
 using HillyStore.Api.Endpoints.Public;
@@ -8,6 +9,16 @@ using HillyStore.Infrastructure.Persistence.Seeders;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Serializar enums como texto ("Mujeres", "Hombres") en Minimal APIs y Swagger
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
+});
+builder.Services.Configure<Microsoft.AspNetCore.Mvc.JsonOptions>(options =>
+{
+    options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+});
 
 // 1. Inyección de dependencias (Clean Architecture)
 builder.Services.AddApplication();
