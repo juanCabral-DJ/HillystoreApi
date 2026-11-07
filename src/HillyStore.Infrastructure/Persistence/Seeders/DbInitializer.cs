@@ -2,7 +2,9 @@ using HillyStore.Application.Common.Interfaces;
 using HillyStore.Domain.Entities;
 using HillyStore.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 
 namespace HillyStore.Infrastructure.Persistence.Seeders;
 
@@ -10,12 +12,14 @@ public class DbInitializer
 {
     private readonly AppDbContext _context;
     private readonly IPasswordHasher _passwordHasher;
+    private readonly IConfiguration _configuration;
     private readonly ILogger<DbInitializer> _logger;
 
-    public DbInitializer(AppDbContext context, IPasswordHasher passwordHasher, ILogger<DbInitializer> logger)
+    public DbInitializer(AppDbContext context, IPasswordHasher passwordHasher, IConfiguration configuration, ILogger<DbInitializer> logger)
     {
         _context = context;
         _passwordHasher = passwordHasher;
+        _configuration = configuration;
         _logger = logger;
     }
 
@@ -23,6 +27,7 @@ public class DbInitializer
     {
         try
         {
+            await EnsureDatabaseCreatedAsync();
             await _context.Database.EnsureCreatedAsync();
 
             // 1. Categorías iniciales
@@ -188,6 +193,43 @@ public class DbInitializer
         catch (Exception ex)
         {
             _logger.LogError(ex, "Ocurrió un error al sembrar la base de datos.");
+        }
+    }
+
+    private async Task EnsureDatabaseCreatedAsync()
+    {
+        var connectionString = _configuration.GetConnectionString("DefaultConnection");
+        if (string.IsNullOrWhiteSpace(connectionString)) return;
+
+        try
+        {
+            var builder = new NpgsqlConnectionStringBuilder(connectionString);
+            var targetDatabase = builder.Database;
+
+            if (string.IsNullOrWhiteSpace(targetDatabase)) return;
+
+            // Conectar a la base de datos administrativa 'postgres' para verificar y crear la BD si no existe
+            builder.Database = "postgres";
+
+            await using var conn = new NpgsqlConnection(builder.ConnectionString);
+            await conn.OpenAsync();
+
+            await using var checkCmd = new NpgsqlCommand(
+                $"SELECT 1 FROM pg_database WHERE datname = '{targetDatabase}';", conn);
+            var exists = await checkCmd.ExecuteScalarAsync();
+
+            if (exists == null)
+            {
+                _logger.LogInformation("La base de datos '{TargetDatabase}' no existe en PostgreSQL. Creándola automáticamente...", targetDatabase);
+                await using var createCmd = new NpgsqlCommand(
+                    $"CREATE DATABASE \"{targetDatabase}\";", conn);
+                await createCmd.ExecuteNonQueryAsync();
+                _logger.LogInformation("Base de datos '{TargetDatabase}' creada exitosamente.", targetDatabase);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("Verificación/creación automática de base de datos finalizada: {Message}", ex.Message);
         }
     }
 }
