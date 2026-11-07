@@ -15,7 +15,7 @@ public static class AdminProductEndpoints
 {
     public static RouteGroupBuilder MapAdminProductEndpoints(this RouteGroupBuilder group)
     {
-        var productsGroup = group.MapGroup("/products");
+        var productsGroup = group.MapGroup("/products").WithTags("Admin - Gestión de Prendas");
 
         productsGroup.MapGet("/", GetAdminProducts)
             .WithName("GetAdminProducts")
@@ -313,16 +313,18 @@ public static class AdminProductEndpoints
 
     private static async Task<IResult> UploadImage(
         [FromRoute] int productId,
-        [FromForm] IFormFile file,
-        [FromForm] bool isPrimary,
+        HttpRequest request,
         [FromServices] IAppDbContext context,
         [FromServices] IImageStorageService storageService,
         CancellationToken cancellationToken)
     {
-        if (file == null || file.Length == 0)
+        if (!request.HasFormContentType || request.Form.Files.Count == 0)
         {
             throw new ValidationException("file", "Debe proporcionar un archivo de imagen válido.");
         }
+
+        var file = request.Form.Files["file"] ?? request.Form.Files[0];
+        var isPrimary = bool.TryParse(request.Form["isPrimary"], out var p) && p;
 
         var product = await context.Products
             .Include(p => p.Images)

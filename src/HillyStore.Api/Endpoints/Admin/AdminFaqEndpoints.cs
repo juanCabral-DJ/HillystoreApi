@@ -13,7 +13,7 @@ public static class AdminFaqEndpoints
 {
     public static RouteGroupBuilder MapAdminFaqEndpoints(this RouteGroupBuilder group)
     {
-        var faqsGroup = group.MapGroup("/faqs");
+        var faqsGroup = group.MapGroup("/faqs").WithTags("Admin - FAQs");
 
         faqsGroup.MapGet("/", GetAdminFaqs)
             .WithName("GetAdminFaqs")

@@ -85,15 +85,18 @@ using (var scope = app.Services.CreateScope())
 // 5. Pipeline HTTP
 app.UseMiddleware<GlobalExceptionHandlerMiddleware>();
 
-if (app.Environment.IsDevelopment())
+// Habilitar Swagger siempre en desarrollo y pruebas
+app.UseSwagger();
+app.UseSwaggerUI(c =>
 {
-    app.UseSwagger();
-    app.UseSwaggerUI(c =>
-    {
-        c.SwaggerEndpoint("/swagger/v1/swagger.json", "HillyStore API v1");
-        c.RoutePrefix = "swagger";
-    });
-}
+    c.SwaggerEndpoint("/swagger/v1/swagger.json", "HillyStore API v1");
+    c.RoutePrefix = "swagger";
+    c.DocumentTitle = "HillyStore API - Documentación Swagger";
+    c.DisplayRequestDuration();
+});
+
+// Redirigir la raíz / hacia /swagger
+app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 
 app.UseCors("FrontendPolicy");
 
@@ -106,11 +109,11 @@ app.UseAuthorization();
 // 6. Registro de Minimal APIs Públicas
 var publicApi = app.MapGroup("/api");
 
-publicApi.MapGroup("/products").MapProductEndpoints();
-publicApi.MapGroup("/categories").MapCategoryEndpoints();
-publicApi.MapGroup("/settings").MapSettingsEndpoints();
-publicApi.MapGroup("/faqs").MapFaqEndpoints();
-publicApi.MapGroup("/auth").MapAuthEndpoints();
+publicApi.MapGroup("/products").WithTags("Prendas (Catálogo Público)").MapProductEndpoints();
+publicApi.MapGroup("/categories").WithTags("Categorías (Público)").MapCategoryEndpoints();
+publicApi.MapGroup("/settings").WithTags("Ajustes de Tienda (Público)").MapSettingsEndpoints();
+publicApi.MapGroup("/faqs").WithTags("Preguntas Frecuentes (Público)").MapFaqEndpoints();
+publicApi.MapGroup("/auth").WithTags("Autenticación (Login)").MapAuthEndpoints();
 
 // 7. Registro de Minimal APIs Privadas (Panel Administrativo)
 var adminApi = publicApi.MapGroup("/admin").RequireAuthorization();

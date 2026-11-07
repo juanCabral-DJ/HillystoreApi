@@ -14,7 +14,7 @@ public static class AdminCategoryEndpoints
 {
     public static RouteGroupBuilder MapAdminCategoryEndpoints(this RouteGroupBuilder group)
     {
-        var categoryGroup = group.MapGroup("/categories");
+        var categoryGroup = group.MapGroup("/categories").WithTags("Admin - Categorías");
 
         categoryGroup.MapGet("/", GetAdminCategories)
             .WithName("GetAdminCategories")

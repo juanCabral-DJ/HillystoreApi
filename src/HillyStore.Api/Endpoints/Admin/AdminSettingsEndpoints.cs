@@ -13,7 +13,7 @@ public static class AdminSettingsEndpoints
 {
     public static RouteGroupBuilder MapAdminSettingsEndpoints(this RouteGroupBuilder group)
     {
-        var settingsGroup = group.MapGroup("/settings");
+        var settingsGroup = group.MapGroup("/settings").WithTags("Admin - Ajustes");
 
         settingsGroup.MapPut("/", UpdateSettings)
             .WithName("UpdateSettings")
