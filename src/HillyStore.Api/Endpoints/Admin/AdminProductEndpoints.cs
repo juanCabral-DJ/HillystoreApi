@@ -209,7 +209,33 @@ public static class AdminProductEndpoints
         context.Products.Add(product);
         await context.SaveChangesAsync(cancellationToken);
 
-        return TypedResults.Created($"/api/admin/products/{product.Id}", new { id = product.Id, slug = product.Slug });
+        var createdDto = await context.Products
+            .AsNoTracking()
+            .Include(p => p.Category)
+            .Include(p => p.Sizes)
+            .Include(p => p.Images)
+            .Where(p => p.Id == product.Id)
+            .Select(p => new ProductDetailDto(
+                p.Id,
+                p.Name,
+                p.Slug,
+                p.Description,
+                p.Price,
+                p.Audience,
+                p.IsAvailable,
+                p.IsFeatured,
+                p.CategoryId,
+                p.Category.Name,
+                p.Category.Slug,
+                p.Category.UsesSizes,
+                p.Sizes.Select(s => new ProductSizeDto(s.Id, s.Label, s.InStock)).ToList(),
+                p.Images.OrderBy(i => i.SortOrder).Select(i => new ProductImageDto(i.Id, i.Url, i.SortOrder, i.IsPrimary)).ToList(),
+                p.CreatedAt,
+                p.UpdatedAt
+            ))
+            .FirstAsync(cancellationToken);
+
+        return TypedResults.Created($"/api/admin/products/{product.Id}", createdDto);
     }
 
     private static async Task<IResult> UpdateProduct(
@@ -266,7 +292,34 @@ public static class AdminProductEndpoints
         }
 
         await context.SaveChangesAsync(cancellationToken);
-        return TypedResults.Ok(new { message = "Prenda actualizada exitosamente." });
+
+        var updatedDto = await context.Products
+            .AsNoTracking()
+            .Include(p => p.Category)
+            .Include(p => p.Sizes)
+            .Include(p => p.Images)
+            .Where(p => p.Id == product.Id)
+            .Select(p => new ProductDetailDto(
+                p.Id,
+                p.Name,
+                p.Slug,
+                p.Description,
+                p.Price,
+                p.Audience,
+                p.IsAvailable,
+                p.IsFeatured,
+                p.CategoryId,
+                p.Category.Name,
+                p.Category.Slug,
+                p.Category.UsesSizes,
+                p.Sizes.Select(s => new ProductSizeDto(s.Id, s.Label, s.InStock)).ToList(),
+                p.Images.OrderBy(i => i.SortOrder).Select(i => new ProductImageDto(i.Id, i.Url, i.SortOrder, i.IsPrimary)).ToList(),
+                p.CreatedAt,
+                p.UpdatedAt
+            ))
+            .FirstAsync(cancellationToken);
+
+        return TypedResults.Ok(updatedDto);
     }
 
     private static async Task<IResult> UpdateAvailability(
