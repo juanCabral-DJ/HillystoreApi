@@ -130,65 +130,6 @@ public class DbInitializer
                 await _context.SaveChangesAsync();
                 _logger.LogInformation("Preguntas frecuentes iniciales sembradas.");
             }
-
-            // 5. Prendas de demostración iniciales
-            if (!await _context.Products.AnyAsync())
-            {
-                var vestidosCat = await _context.Categories.FirstAsync(c => c.Slug == "vestidos");
-                var camisasCat = await _context.Categories.FirstAsync(c => c.Slug == "camisas");
-
-                var product1 = new Product
-                {
-                    CategoryId = vestidosCat.Id,
-                    Name = "Vestido Corto Satinado Drapeado",
-                    Slug = "vestido-corto-satinado-drapeado",
-                    Description = "Vestido elegante satinado con drapeado lateral favorecedor. Ideal para salidas nocturnas y ocasiones especiales en Baní.",
-                    Price = 1450,
-                    Audience = Audience.Mujeres,
-                    IsAvailable = true,
-                    IsFeatured = true,
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow,
-                    Sizes = new List<ProductSize>
-                    {
-                        new() { Label = "XS", InStock = true },
-                        new() { Label = "S", InStock = true },
-                        new() { Label = "M", InStock = true }
-                    },
-                    Images = new List<ProductImage>
-                    {
-                        new() { Url = "https://images.unsplash.com/photo-1572804013309-59a88b7e92f1?auto=format&fit=crop&w=700&q=80", SortOrder = 1, IsPrimary = true }
-                    }
-                };
-
-                var product2 = new Product
-                {
-                    CategoryId = camisasCat.Id,
-                    Name = "Camisa Lino Regular Fit Manga Larga",
-                    Slug = "camisa-lino-regular-fit",
-                    Description = "Camisa confeccionada en 100% lino de alta calidad, fresca y transpirable para el calor tropical.",
-                    Price = 1650,
-                    Audience = Audience.Hombres,
-                    IsAvailable = true,
-                    IsFeatured = true,
-                    CreatedAt = DateTime.UtcNow,
-                    UpdatedAt = DateTime.UtcNow,
-                    Sizes = new List<ProductSize>
-                    {
-                        new() { Label = "M", InStock = true },
-                        new() { Label = "L", InStock = true },
-                        new() { Label = "XL", InStock = false }
-                    },
-                    Images = new List<ProductImage>
-                    {
-                        new() { Url = "https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?auto=format&fit=crop&w=700&q=80", SortOrder = 1, IsPrimary = true }
-                    }
-                };
-
-                await _context.Products.AddRangeAsync(product1, product2);
-                await _context.SaveChangesAsync();
-                _logger.LogInformation("Prendas de stock iniciales sembradas.");
-            }
         }
         catch (Exception ex)
         {

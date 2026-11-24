@@ -6,7 +6,8 @@ public record CategoryDto(
     string Slug,
     bool UsesSizes,
     int SortOrder,
-    bool IsActive
+    bool IsActive,
+    string? ImageUrl = null
 );
 
 public record UpsertCategoryRequest(
@@ -14,5 +15,6 @@ public record UpsertCategoryRequest(
     string? Slug,
     bool UsesSizes,
     int SortOrder,
-    bool IsActive
+    bool IsActive,
+    string? ImageUrl = null
 );

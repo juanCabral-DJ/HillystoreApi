@@ -25,6 +25,11 @@ public class CategoryConfiguration : IEntityTypeConfiguration<Category>
 
         builder.HasIndex(c => c.Slug).IsUnique();
 
+        builder.Property(c => c.ImageUrl)
+            .HasColumnName("image_url")
+            .HasMaxLength(500)
+            .IsRequired(false);
+
         builder.Property(c => c.UsesSizes)
             .HasColumnName("uses_sizes")
             .IsRequired();

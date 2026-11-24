@@ -32,6 +32,11 @@ public static class AdminCategoryEndpoints
             .WithName("DeleteCategory")
             .WithSummary("Eliminar categoría (solo si no contiene prendas)");
 
+        categoryGroup.MapPost("/{id:int}/image", UploadCategoryImage)
+            .WithName("UploadCategoryImage")
+            .WithSummary("Subir imagen de portada para la categoría")
+            .DisableAntiforgery();
+
         return group;
     }
 
@@ -48,7 +53,8 @@ public static class AdminCategoryEndpoints
                 c.Slug,
                 c.UsesSizes,
                 c.SortOrder,
-                c.IsActive
+                c.IsActive,
+                c.ImageUrl
             ))
             .ToListAsync(cancellationToken);
 
@@ -77,6 +83,7 @@ public static class AdminCategoryEndpoints
         {
             Name = request.Name.Trim(),
             Slug = slug,
+            ImageUrl = request.ImageUrl?.Trim(),
             UsesSizes = request.UsesSizes,
             SortOrder = request.SortOrder,
             IsActive = request.IsActive,
@@ -87,7 +94,7 @@ public static class AdminCategoryEndpoints
         await context.SaveChangesAsync(cancellationToken);
 
         return TypedResults.Created($"/api/admin/categories/{category.Id}", new CategoryDto(
-            category.Id, category.Name, category.Slug, category.UsesSizes, category.SortOrder, category.IsActive
+            category.Id, category.Name, category.Slug, category.UsesSizes, category.SortOrder, category.IsActive, category.ImageUrl
         ));
     }
 
@@ -118,6 +125,7 @@ public static class AdminCategoryEndpoints
 
         category.Name = request.Name.Trim();
         category.Slug = slug;
+        category.ImageUrl = request.ImageUrl?.Trim();
         category.UsesSizes = request.UsesSizes;
         category.SortOrder = request.SortOrder;
         category.IsActive = request.IsActive;
@@ -125,7 +133,43 @@ public static class AdminCategoryEndpoints
         await context.SaveChangesAsync(cancellationToken);
 
         return TypedResults.Ok(new CategoryDto(
-            category.Id, category.Name, category.Slug, category.UsesSizes, category.SortOrder, category.IsActive
+            category.Id, category.Name, category.Slug, category.UsesSizes, category.SortOrder, category.IsActive, category.ImageUrl
+        ));
+    }
+
+    private static async Task<IResult> UploadCategoryImage(
+        [FromRoute] int id,
+        HttpRequest request,
+        [FromServices] IAppDbContext context,
+        [FromServices] IImageStorageService storageService,
+        CancellationToken cancellationToken)
+    {
+        if (!request.HasFormContentType || request.Form.Files.Count == 0)
+        {
+            throw new ValidationException("file", "Debe proporcionar un archivo de imagen válido.");
+        }
+
+        var file = request.Form.Files["file"] ?? request.Form.Files[0];
+        var category = await context.Categories.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+        if (category == null)
+        {
+            throw new NotFoundException("Categoría", id);
+        }
+
+        await using var stream = file.OpenReadStream();
+        var imageUrl = await storageService.SaveProductImageAsync(stream, file.FileName, cancellationToken);
+
+        category.ImageUrl = imageUrl;
+        await context.SaveChangesAsync(cancellationToken);
+
+        return TypedResults.Ok(new CategoryDto(
+            category.Id,
+            category.Name,
+            category.Slug,
+            category.UsesSizes,
+            category.SortOrder,
+            category.IsActive,
+            category.ImageUrl
         ));
     }
 
