@@ -11,6 +11,7 @@ public class LocalImageStorageService : IImageStorageService
     private readonly IHostEnvironment _environment;
     private readonly ILogger<LocalImageStorageService> _logger;
     private const string UploadsFolder = "uploads/products";
+    private const int MaxWidth = 1200;
     private const long MaxFileSizeBytes = 10 * 1024 * 1024; // 10 MB límite
 
     public LocalImageStorageService(IHostEnvironment environment, ILogger<LocalImageStorageService> logger)
@@ -75,14 +76,19 @@ public class LocalImageStorageService : IImageStorageService
 
         SKBitmap bitmapToEncode = originalBitmap;
         SKBitmap? resizedBitmap = null;
+        SKBitmap? orientedBitmap = null;
 
         try
         {
-            // 6. Redimensionar si supera 1200px de ancho preservando aspect ratio
-            if (originalBitmap.Width > 1200)
+            // 6. Redimensionar si supera 1200px de ancho (ya orientada) preservando aspect ratio
+            var origin = codec.EncodedOrigin;
+            var visibleWidth = SwapsAxes(origin) ? originalBitmap.Height : originalBitmap.Width;
+            if (visibleWidth > MaxWidth)
             {
-                var newHeight = (int)((1200.0 / originalBitmap.Width) * originalBitmap.Height);
-                var imageInfo = new SKImageInfo(1200, newHeight, originalBitmap.ColorType, originalBitmap.AlphaType);
+                var scale = (double)MaxWidth / visibleWidth;
+                var newWidth = Math.Max(1, (int)Math.Round(originalBitmap.Width * scale));
+                var newHeight = Math.Max(1, (int)Math.Round(originalBitmap.Height * scale));
+                var imageInfo = new SKImageInfo(newWidth, newHeight, originalBitmap.ColorType, originalBitmap.AlphaType);
                 resizedBitmap = originalBitmap.Resize(imageInfo, SKFilterQuality.High);
                 if (resizedBitmap != null)
                 {
@@ -90,7 +96,14 @@ public class LocalImageStorageService : IImageStorageService
                 }
             }
 
-            // 7. Comprimir y codificar en formato WebP con calidad 85
+            // 7. Aplicar la orientación EXIF: WebP se guarda sin esos metadatos
+            if (origin != SKEncodedOrigin.TopLeft)
+            {
+                orientedBitmap = ApplyOrientation(bitmapToEncode, origin);
+                bitmapToEncode = orientedBitmap;
+            }
+
+            // 8. Comprimir y codificar en formato WebP con calidad 85
             using var image = SKImage.FromBitmap(bitmapToEncode);
             using var encodedData = image.Encode(SKEncodedImageFormat.Webp, 85);
             if (encodedData == null)
@@ -107,6 +120,7 @@ public class LocalImageStorageService : IImageStorageService
         finally
         {
             resizedBitmap?.Dispose();
+            orientedBitmap?.Dispose();
         }
 
         return $"/{UploadsFolder}/{fileName}".Replace('\\', '/');
@@ -141,6 +155,36 @@ public class LocalImageStorageService : IImageStorageService
         }
 
         return Task.CompletedTask;
+    }
+
+    private static bool SwapsAxes(SKEncodedOrigin origin) => origin is
+        SKEncodedOrigin.LeftTop or SKEncodedOrigin.RightTop or SKEncodedOrigin.RightBottom or SKEncodedOrigin.LeftBottom;
+
+    private static SKBitmap ApplyOrientation(SKBitmap source, SKEncodedOrigin origin)
+    {
+        float w = source.Width, h = source.Height;
+
+        // (scaleX, skewX, transX, skewY, scaleY, transY): x' = scaleX*x + skewX*y + transX
+        var matrix = origin switch
+        {
+            SKEncodedOrigin.TopRight => new SKMatrix(-1, 0, w, 0, 1, 0, 0, 0, 1),
+            SKEncodedOrigin.BottomRight => new SKMatrix(-1, 0, w, 0, -1, h, 0, 0, 1),
+            SKEncodedOrigin.BottomLeft => new SKMatrix(1, 0, 0, 0, -1, h, 0, 0, 1),
+            SKEncodedOrigin.LeftTop => new SKMatrix(0, 1, 0, 1, 0, 0, 0, 0, 1),
+            SKEncodedOrigin.RightTop => new SKMatrix(0, -1, h, 1, 0, 0, 0, 0, 1),
+            SKEncodedOrigin.RightBottom => new SKMatrix(0, -1, h, -1, 0, w, 0, 0, 1),
+            SKEncodedOrigin.LeftBottom => new SKMatrix(0, 1, 0, -1, 0, w, 0, 0, 1),
+            _ => SKMatrix.Identity
+        };
+
+        var swap = SwapsAxes(origin);
+        var result = new SKBitmap(swap ? source.Height : source.Width, swap ? source.Width : source.Height,
+            SKImageInfo.PlatformColorType, SKAlphaType.Premul);
+        using var canvas = new SKCanvas(result);
+        canvas.Clear(SKColors.Transparent);
+        canvas.SetMatrix(matrix);
+        canvas.DrawBitmap(source, 0, 0);
+        return result;
     }
 
     private static bool IsValidImageHeader(ReadOnlySpan<byte> header)

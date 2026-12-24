@@ -1,7 +1,7 @@
-using System.Text.RegularExpressions;
 using FluentValidation;
 using HillyStore.Application.Common.Exceptions;
 using HillyStore.Application.Common.Interfaces;
+using HillyStore.Application.Common.Text;
 using HillyStore.Application.DTOs;
 using HillyStore.Domain.Entities;
 using Microsoft.AspNetCore.Mvc;
@@ -12,6 +12,8 @@ namespace HillyStore.Api.Endpoints.Admin;
 
 public static class AdminCategoryEndpoints
 {
+    private const string FallbackSlug = "categoria";
+
     public static RouteGroupBuilder MapAdminCategoryEndpoints(this RouteGroupBuilder group)
     {
         var categoryGroup = group.MapGroup("/categories").WithTags("Admin - Categorías");
@@ -73,7 +75,7 @@ public static class AdminCategoryEndpoints
             throw new ValidationException(validation.Errors);
         }
 
-        var slug = GenerateSlug(string.IsNullOrWhiteSpace(request.Slug) ? request.Name : request.Slug);
+        var slug = SlugGenerator.Generate(string.IsNullOrWhiteSpace(request.Slug) ? request.Name : request.Slug, FallbackSlug);
         if (await context.Categories.AnyAsync(c => c.Slug == slug, cancellationToken))
         {
             throw new ValidationException("slug", "Ya existe una categoría con este slug.");
@@ -117,7 +119,7 @@ public static class AdminCategoryEndpoints
             throw new NotFoundException("Categoría", id);
         }
 
-        var slug = GenerateSlug(string.IsNullOrWhiteSpace(request.Slug) ? request.Name : request.Slug);
+        var slug = SlugGenerator.Generate(string.IsNullOrWhiteSpace(request.Slug) ? request.Name : request.Slug, FallbackSlug);
         if (await context.Categories.AnyAsync(c => c.Slug == slug && c.Id != id, cancellationToken))
         {
             throw new ValidationException("slug", "Ya existe otra categoría con este slug.");
@@ -125,7 +127,12 @@ public static class AdminCategoryEndpoints
 
         category.Name = request.Name.Trim();
         category.Slug = slug;
-        category.ImageUrl = request.ImageUrl?.Trim();
+        // null u omitido conserva la imagen; una cadena vacía la quita
+        if (request.ImageUrl != null)
+        {
+            category.ImageUrl = string.IsNullOrWhiteSpace(request.ImageUrl) ? null : request.ImageUrl.Trim();
+        }
+
         category.UsesSizes = request.UsesSizes;
         category.SortOrder = request.SortOrder;
         category.IsActive = request.IsActive;
@@ -194,14 +201,5 @@ public static class AdminCategoryEndpoints
         await context.SaveChangesAsync(cancellationToken);
 
         return TypedResults.NoContent();
-    }
-
-    private static string GenerateSlug(string input)
-    {
-        var str = input.ToLowerInvariant().Trim();
-        str = Regex.Replace(str, @"\s+", "-");
-        str = Regex.Replace(str, @"[^a-z0-9\-]", "");
-        str = Regex.Replace(str, @"\-+", "-").Trim('-');
-        return string.IsNullOrEmpty(str) ? "categoria" : str;
     }
 }

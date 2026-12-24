@@ -11,6 +11,12 @@ public class UpsertCategoryRequestValidator : AbstractValidator<UpsertCategoryRe
             .NotEmpty().WithMessage("El nombre de la categoría es obligatorio.")
             .MaximumLength(100).WithMessage("El nombre no puede exceder 100 caracteres.");
 
+        RuleFor(x => x.Slug)
+            .MaximumLength(120).WithMessage("El slug no puede exceder 120 caracteres.");
+
+        RuleFor(x => x.ImageUrl)
+            .MaximumLength(500).WithMessage("La URL de la imagen no puede exceder 500 caracteres.");
+
         RuleFor(x => x.SortOrder)
             .GreaterThanOrEqualTo(0).WithMessage("El orden debe ser igual o mayor a 0.");
     }

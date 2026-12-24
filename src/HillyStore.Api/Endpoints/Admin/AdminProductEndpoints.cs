@@ -1,8 +1,8 @@
-using System.Text.RegularExpressions;
 using FluentValidation;
 using HillyStore.Application.Common.Exceptions;
 using HillyStore.Application.Common.Interfaces;
 using HillyStore.Application.Common.Models;
+using HillyStore.Application.Common.Text;
 using HillyStore.Application.DTOs;
 using HillyStore.Domain.Entities;
 using Microsoft.AspNetCore.Mvc;
@@ -13,6 +13,8 @@ namespace HillyStore.Api.Endpoints.Admin;
 
 public static class AdminProductEndpoints
 {
+    private const string FallbackSlug = "prenda";
+
     public static RouteGroupBuilder MapAdminProductEndpoints(this RouteGroupBuilder group)
     {
         var productsGroup = group.MapGroup("/products").WithTags("Admin - Gestión de Prendas");
@@ -92,8 +94,8 @@ public static class AdminProductEndpoints
         }
 
         var totalCount = await query.CountAsync(cancellationToken);
-        var page = Math.Max(1, filters.Page);
-        var pageSize = Math.Clamp(filters.PageSize, 1, 48);
+        var page = Math.Clamp(filters.Page, 1, ProductFilterParams.MaxPage);
+        var pageSize = Math.Clamp(filters.PageSize, 1, ProductFilterParams.MaxPageSize);
 
         var items = await query
             .OrderByDescending(p => p.CreatedAt)
@@ -173,7 +175,9 @@ public static class AdminProductEndpoints
             throw new ValidationException(validation.Errors);
         }
 
-        var slug = GenerateSlug(string.IsNullOrWhiteSpace(request.Slug) ? request.Name : request.Slug);
+        await EnsureCategoryExistsAsync(context, request.CategoryId, cancellationToken);
+
+        var slug = SlugGenerator.Generate(string.IsNullOrWhiteSpace(request.Slug) ? request.Name : request.Slug, FallbackSlug);
 
         if (await context.Products.AnyAsync(p => p.Slug == slug, cancellationToken))
         {
@@ -264,10 +268,18 @@ public static class AdminProductEndpoints
             throw new NotFoundException("Prenda", id);
         }
 
+        await EnsureCategoryExistsAsync(context, request.CategoryId, cancellationToken);
+
         product.Name = request.Name.Trim();
         if (!string.IsNullOrWhiteSpace(request.Slug))
         {
-            product.Slug = GenerateSlug(request.Slug);
+            var slug = SlugGenerator.Generate(request.Slug, FallbackSlug);
+            if (await context.Products.AnyAsync(p => p.Slug == slug && p.Id != id, cancellationToken))
+            {
+                throw new ValidationException("slug", "Ya existe otra prenda con este slug.");
+            }
+
+            product.Slug = slug;
         }
         product.Description = request.Description?.Trim();
         product.Price = request.Price;
@@ -426,8 +438,11 @@ public static class AdminProductEndpoints
         [FromServices] IImageStorageService storageService,
         CancellationToken cancellationToken)
     {
-        var image = await context.ProductImages
-            .FirstOrDefaultAsync(i => i.Id == imageId && i.ProductId == productId, cancellationToken);
+        var images = await context.ProductImages
+            .Where(i => i.ProductId == productId)
+            .OrderBy(i => i.SortOrder)
+            .ToListAsync(cancellationToken);
+        var image = images.FirstOrDefault(i => i.Id == imageId);
 
         if (image == null)
         {
@@ -435,6 +450,12 @@ public static class AdminProductEndpoints
         }
 
         await storageService.DeleteProductImageAsync(image.Url, cancellationToken);
+
+        // Si se borra la principal, la siguiente de la galería ocupa su lugar
+        if (image.IsPrimary && images.FirstOrDefault(i => i.Id != imageId) is { } nextPrimary)
+        {
+            nextPrimary.IsPrimary = true;
+        }
 
         context.ProductImages.Remove(image);
         await context.SaveChangesAsync(cancellationToken);
@@ -467,12 +488,11 @@ public static class AdminProductEndpoints
         return TypedResults.Ok(new { message = "Imagen establecida como principal." });
     }
 
-    private static string GenerateSlug(string input)
+    private static async Task EnsureCategoryExistsAsync(IAppDbContext context, int categoryId, CancellationToken cancellationToken)
     {
-        var str = input.ToLowerInvariant().Trim();
-        str = Regex.Replace(str, @"\s+", "-");
-        str = Regex.Replace(str, @"[^a-z0-9\-]", "");
-        str = Regex.Replace(str, @"\-+", "-").Trim('-');
-        return string.IsNullOrEmpty(str) ? "prenda" : str;
+        if (!await context.Categories.AnyAsync(c => c.Id == categoryId, cancellationToken))
+        {
+            throw new ValidationException("categoryId", "La categoría seleccionada no existe.");
+        }
     }
 }

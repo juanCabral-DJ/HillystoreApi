@@ -91,4 +91,8 @@ public record ProductFilterParams(
     bool? IsFeatured = null,
     int Page = 1,
     int PageSize = 12
-);
+)
+{
+    public const int MaxPageSize = 48;
+    public const int MaxPage = int.MaxValue / MaxPageSize; // evita desbordar el offset
+}
