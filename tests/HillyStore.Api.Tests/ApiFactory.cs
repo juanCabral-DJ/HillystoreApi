@@ -30,6 +30,11 @@ public sealed class ApiFactory(
         builder.UseSetting("Jwt:Secret", secret);
         builder.UseSetting("ADMIN_DEFAULT_PASSWORD", adminPassword);
         builder.UseSetting("ConnectionStrings:DefaultConnection", connection);
+        if (connection != UnusedConnection)
+        {
+            return;
+        }
+
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<DbContextOptions<AppDbContext>>();

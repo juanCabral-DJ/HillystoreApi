@@ -46,7 +46,7 @@ docker compose up --build
 ### 5. Base de datos y migraciones
 La API crea la base si no existe y aplica las migraciones pendientes al arrancar.
 
-Para cambiar el modelo, desde la raíz del repositorio (requiere `dotnet tool install -g dotnet-ef --version 8.0.8`):
+Para cambiar el modelo, desde la raíz del repositorio (requiere `dotnet tool install -g dotnet-ef --version 8.0.34`):
 ```bash
 dotnet ef migrations add <Nombre> -p src/HillyStore.Infrastructure -s src/HillyStore.Api -o Persistence/Migrations
 ```
@@ -60,3 +60,12 @@ psql -U postgres -d hillystoredb -v ON_ERROR_STOP=1 -f scripts/baseline-existing
 ```bash
 dotnet test
 ```
+Las pruebas de PostgreSQL se omiten salvo que definas `TEST_POSTGRES` con un servidor de pruebas. Crean y borran sus propias bases temporales:
+```bash
+TEST_POSTGRES="Host=localhost;Port=5432;Username=postgres;Password=<password>" dotnet test
+```
+GitHub Actions ejecuta todas las pruebas, busca paquetes vulnerables y construye la imagen de Docker en cada push a `main` y en cada pull request.
+
+### 7. Estado del servicio
+* `GET /health/live`: el proceso responde.
+* `GET /health/ready`: la base de datos responde y no tiene migraciones pendientes; si no, devuelve 503.

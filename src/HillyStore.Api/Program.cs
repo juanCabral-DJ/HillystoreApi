@@ -7,7 +7,10 @@ using HillyStore.Api.Middlewares;
 using HillyStore.Application;
 using HillyStore.Application.Common.Models;
 using HillyStore.Infrastructure;
+using HillyStore.Infrastructure.Persistence;
 using HillyStore.Infrastructure.Persistence.Seeders;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -34,6 +37,11 @@ if (!builder.Environment.IsDevelopment() && string.IsNullOrWhiteSpace(builder.Co
 // 1. Inyección de dependencias (Clean Architecture)
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+
+// Lista para recibir tráfico solo si la base responde y tiene el esquema al día
+builder.Services.AddHealthChecks()
+    .AddDbContextCheck<AppDbContext>(customTestQuery: async (db, cancellationToken) =>
+        !db.Database.IsRelational() || !(await db.Database.GetPendingMigrationsAsync(cancellationToken)).Any());
 
 // 2. Swagger / OpenAPI con soporte para Authorization Bearer JWT
 builder.Services.AddEndpointsApiExplorer();
@@ -154,6 +162,10 @@ app.UseStaticFiles();
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+// live: el proceso responde · ready: además, la base de datos está operativa
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/health/ready");
 
 // 6. Registro de Minimal APIs Públicas
 var publicApi = app.MapGroup("/api");
