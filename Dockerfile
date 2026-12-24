@@ -9,7 +9,7 @@ COPY src/HillyStore.Application/HillyStore.Application.csproj src/HillyStore.App
 COPY src/HillyStore.Infrastructure/HillyStore.Infrastructure.csproj src/HillyStore.Infrastructure/
 COPY src/HillyStore.Api/HillyStore.Api.csproj src/HillyStore.Api/
 
-RUN dotnet restore
+RUN dotnet restore src/HillyStore.Api/HillyStore.Api.csproj
 
 # Copiar todo el código fuente y compilar
 COPY . .

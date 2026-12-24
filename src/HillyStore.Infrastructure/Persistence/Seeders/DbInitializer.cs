@@ -1,4 +1,5 @@
 using HillyStore.Application.Common.Interfaces;
+using HillyStore.Application.Validators;
 using HillyStore.Domain.Entities;
 using HillyStore.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -73,25 +74,7 @@ public class DbInitializer
                 _logger.LogInformation("Ajustes de la tienda inicializados.");
             }
 
-            // 3. Usuario Administrador Inicial
-            if (!await _context.AdminUsers.AnyAsync())
-            {
-                var defaultPassword = Environment.GetEnvironmentVariable("ADMIN_DEFAULT_PASSWORD") ?? "AdminHilly2026!";
-                var admin = new AdminUser
-                {
-                    Email = "admin@hillystore.com",
-                    DisplayName = "Dueña HillyStore",
-                    PasswordHash = _passwordHasher.HashPassword(defaultPassword),
-                    IsActive = true,
-                    CreatedAt = DateTime.UtcNow
-                };
-
-                await _context.AdminUsers.AddAsync(admin);
-                await _context.SaveChangesAsync();
-                _logger.LogInformation("Usuario administrador inicial sembrado: admin@hillystore.com.");
-            }
-
-            // 4. Preguntas Frecuentes (FAQs)
+            // 3. Preguntas Frecuentes (FAQs)
             if (!await _context.Faqs.AnyAsync())
             {
                 var faqs = new List<Faq>
@@ -129,6 +112,30 @@ public class DbInitializer
                 await _context.Faqs.AddRangeAsync(faqs);
                 await _context.SaveChangesAsync();
                 _logger.LogInformation("Preguntas frecuentes iniciales sembradas.");
+            }
+
+            // 4. Usuario Administrador Inicial
+            if (!await _context.AdminUsers.AnyAsync())
+            {
+                var defaultPassword = _configuration["ADMIN_DEFAULT_PASSWORD"];
+                if (string.IsNullOrWhiteSpace(defaultPassword) || defaultPassword.Length < ChangePasswordRequestValidator.MinPasswordLength)
+                {
+                    throw new InvalidOperationException(
+                        $"No hay administradores y 'ADMIN_DEFAULT_PASSWORD' falta o tiene menos de {ChangePasswordRequestValidator.MinPasswordLength} caracteres. Configúralo y reinicia la API (ver README).");
+                }
+
+                var admin = new AdminUser
+                {
+                    Email = "admin@hillystore.com",
+                    DisplayName = "Dueña HillyStore",
+                    PasswordHash = _passwordHasher.HashPassword(defaultPassword),
+                    IsActive = true,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                await _context.AdminUsers.AddAsync(admin);
+                await _context.SaveChangesAsync();
+                _logger.LogInformation("Usuario administrador inicial sembrado: admin@hillystore.com.");
             }
         }
         catch (Exception ex)

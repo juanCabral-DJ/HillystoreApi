@@ -1,4 +1,3 @@
-using System.Text;
 using HillyStore.Application.Common.Interfaces;
 using HillyStore.Infrastructure.Persistence;
 using HillyStore.Infrastructure.Persistence.Seeders;
@@ -41,9 +40,8 @@ public static class DependencyInjection
         services.AddScoped<IImageStorageService, LocalImageStorageService>();
 
         // Configuración de Autenticación JWT Bearer
-        var secret = configuration["Jwt:Secret"] ?? "HillyStore_Super_Secret_Key_For_Jwt_2026_Baní!";
-        var issuer = configuration["Jwt:Issuer"] ?? "HillyStoreApi";
-        var audience = configuration["Jwt:Audience"] ?? "HillyStoreUI";
+        var jwtOptions = JwtOptions.FromConfiguration(configuration);
+        services.AddSingleton(jwtOptions);
 
         services.AddAuthentication(options =>
         {
@@ -57,11 +55,11 @@ public static class DependencyInjection
             options.TokenValidationParameters = new TokenValidationParameters
             {
                 ValidateIssuerSigningKey = true,
-                IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret)),
+                IssuerSigningKey = jwtOptions.SigningKey,
                 ValidateIssuer = true,
-                ValidIssuer = issuer,
+                ValidIssuer = jwtOptions.Issuer,
                 ValidateAudience = true,
-                ValidAudience = audience,
+                ValidAudience = jwtOptions.Audience,
                 ValidateLifetime = true,
                 ClockSkew = TimeSpan.Zero
             };

@@ -1,0 +1,10 @@
+.git
+.vs
+.idea
+.vscode
+.env
+**/bin
+**/obj
+tests
+src/HillyStore.Api/wwwroot/uploads/products/*
+!src/HillyStore.Api/wwwroot/uploads/products/.gitkeep

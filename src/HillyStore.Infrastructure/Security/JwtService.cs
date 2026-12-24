@@ -1,33 +1,25 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
-using System.Text;
 using HillyStore.Application.Common.Interfaces;
 using HillyStore.Domain.Entities;
-using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 
 namespace HillyStore.Infrastructure.Security;
 
 public class JwtService : IJwtService
 {
-    private readonly IConfiguration _configuration;
+    private readonly JwtOptions _options;
 
-    public JwtService(IConfiguration configuration)
+    public JwtService(JwtOptions options)
     {
-        _configuration = configuration;
+        _options = options;
     }
 
     public (string Token, DateTime ExpiresAt) GenerateToken(AdminUser user)
     {
-        var secret = _configuration["Jwt:Secret"] ?? "HillyStore_Super_Secret_Key_For_Jwt_2026_Baní!";
-        var issuer = _configuration["Jwt:Issuer"] ?? "HillyStoreApi";
-        var audience = _configuration["Jwt:Audience"] ?? "HillyStoreUI";
-        var expiryDays = int.TryParse(_configuration["Jwt:ExpiryDays"], out var days) ? days : 7;
+        var credentials = new SigningCredentials(_options.SigningKey, SecurityAlgorithms.HmacSha256);
 
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
-        var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-
-        var expiresAt = DateTime.UtcNow.AddDays(expiryDays);
+        var expiresAt = DateTime.UtcNow.AddDays(_options.ExpiryDays);
 
         var claims = new[]
         {
@@ -42,8 +34,8 @@ public class JwtService : IJwtService
         {
             Subject = new ClaimsIdentity(claims),
             Expires = expiresAt,
-            Issuer = issuer,
-            Audience = audience,
+            Issuer = _options.Issuer,
+            Audience = _options.Audience,
             SigningCredentials = credentials
         };
 
