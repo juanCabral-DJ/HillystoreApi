@@ -3,9 +3,10 @@ using HillyStore.Application.Validators;
 using HillyStore.Domain.Entities;
 using HillyStore.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using Npgsql;
 
 namespace HillyStore.Infrastructure.Persistence.Seeders;
 
@@ -28,8 +29,7 @@ public class DbInitializer
     {
         try
         {
-            await EnsureDatabaseCreatedAsync();
-            await _context.Database.EnsureCreatedAsync();
+            await ApplyMigrationsAsync();
 
             // 1. Categorías iniciales
             if (!await _context.Categories.AnyAsync())
@@ -144,40 +144,24 @@ public class DbInitializer
         }
     }
 
-    private async Task EnsureDatabaseCreatedAsync()
+    private async Task ApplyMigrationsAsync()
     {
-        var connectionString = _configuration.GetConnectionString("DefaultConnection");
-        if (string.IsNullOrWhiteSpace(connectionString)) return;
-
-        try
+        if (!_context.Database.IsRelational())
         {
-            var builder = new NpgsqlConnectionStringBuilder(connectionString);
-            var targetDatabase = builder.Database;
-
-            if (string.IsNullOrWhiteSpace(targetDatabase)) return;
-
-            // Conectar a la base de datos administrativa 'postgres' para verificar y crear la BD si no existe
-            builder.Database = "postgres";
-
-            await using var conn = new NpgsqlConnection(builder.ConnectionString);
-            await conn.OpenAsync();
-
-            await using var checkCmd = new NpgsqlCommand(
-                $"SELECT 1 FROM pg_database WHERE datname = '{targetDatabase}';", conn);
-            var exists = await checkCmd.ExecuteScalarAsync();
-
-            if (exists == null)
-            {
-                _logger.LogInformation("La base de datos '{TargetDatabase}' no existe en PostgreSQL. Creándola automáticamente...", targetDatabase);
-                await using var createCmd = new NpgsqlCommand(
-                    $"CREATE DATABASE \"{targetDatabase}\";", conn);
-                await createCmd.ExecuteNonQueryAsync();
-                _logger.LogInformation("Base de datos '{TargetDatabase}' creada exitosamente.", targetDatabase);
-            }
+            await _context.Database.EnsureCreatedAsync();
+            return;
         }
-        catch (Exception ex)
+
+        // Bases creadas con EnsureCreated: tienen tablas pero no historial de migraciones
+        var creator = _context.GetService<IRelationalDatabaseCreator>();
+        if (await creator.ExistsAsync() && !(await _context.Database.GetAppliedMigrationsAsync()).Any()
+            && await _context.Database.SqlQuery<bool>($"SELECT to_regclass('categories') IS NOT NULL AS \"Value\"").SingleAsync())
         {
-            _logger.LogWarning("Verificación/creación automática de base de datos finalizada: {Message}", ex.Message);
+            throw new InvalidOperationException(
+                "La base de datos tiene tablas pero no historial de migraciones. Haz un respaldo y ejecuta scripts/baseline-existing-database.sql antes de reiniciar la API (ver README).");
         }
+
+        // Crea la base de datos si no existe y aplica las migraciones pendientes
+        await _context.Database.MigrateAsync();
     }
 }

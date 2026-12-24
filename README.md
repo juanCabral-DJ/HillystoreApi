@@ -43,7 +43,20 @@ docker compose up --build
 ```
 `POSTGRES_PASSWORD` solo se aplica al crear el volumen. Si ya existe, cambia primero la contraseña con `ALTER USER postgres PASSWORD '...'`.
 
-### 5. Pruebas
+### 5. Base de datos y migraciones
+La API crea la base si no existe y aplica las migraciones pendientes al arrancar.
+
+Para cambiar el modelo, desde la raíz del repositorio (requiere `dotnet tool install -g dotnet-ef --version 8.0.8`):
+```bash
+dotnet ef migrations add <Nombre> -p src/HillyStore.Infrastructure -s src/HillyStore.Api -o Persistence/Migrations
+```
+**Bases creadas antes de usar migraciones:** haz un respaldo y ejecuta una sola vez el script que las adopta sin borrar datos. Hasta entonces la API registra un error y no toca el esquema.
+```bash
+pg_dump -U postgres -d hillystoredb -Fc -f respaldo.dump
+psql -U postgres -d hillystoredb -v ON_ERROR_STOP=1 -f scripts/baseline-existing-database.sql
+```
+
+### 6. Pruebas
 ```bash
 dotnet test
 ```
