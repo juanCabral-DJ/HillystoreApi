@@ -57,7 +57,7 @@ public class DbInitializer
             {
                 var settings = new StoreSettings
                 {
-                    WhatsAppNumber = "8295551234",
+                    WhatsAppNumber = "8097783748",
                     Address = "Calle 0001, El Llano, Baní, República Dominicana",
                     OpensAt = "09:00",
                     ClosesAt = "17:00",
