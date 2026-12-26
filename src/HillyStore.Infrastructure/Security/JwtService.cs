@@ -1,5 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using HillyStore.Application.Common.Interfaces;
 using HillyStore.Domain.Entities;
 using Microsoft.IdentityModel.Tokens;
@@ -8,6 +10,8 @@ namespace HillyStore.Infrastructure.Security;
 
 public class JwtService : IJwtService
 {
+    private const string PasswordFingerprintClaim = "pwd";
+
     private readonly JwtOptions _options;
 
     public JwtService(JwtOptions options)
@@ -27,6 +31,7 @@ public class JwtService : IJwtService
             new Claim(JwtRegisteredClaimNames.Email, user.Email),
             new Claim("displayName", user.DisplayName),
             new Claim(ClaimTypes.Role, "Admin"),
+            new Claim(PasswordFingerprintClaim, PasswordFingerprint(user)),
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
 
@@ -44,4 +49,11 @@ public class JwtService : IJwtService
 
         return (tokenHandler.WriteToken(token), expiresAt);
     }
+
+    public bool IsSessionValid(ClaimsPrincipal session, AdminUser? user) =>
+        user is { IsActive: true } && session.FindFirstValue(PasswordFingerprintClaim) == PasswordFingerprint(user);
+
+    // Cambia con cada contraseña nueva. Va con HMAC para no exponer nada del hash dentro del token
+    private string PasswordFingerprint(AdminUser user) =>
+        Convert.ToHexString(HMACSHA256.HashData(_options.SigningKey.Key, Encoding.UTF8.GetBytes(user.PasswordHash)));
 }

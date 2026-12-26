@@ -14,7 +14,8 @@ public sealed class ApiFactory(
     string environment = "Production",
     string secret = "test-secret-test-secret-test-secret-0123",
     string adminPassword = ApiFactory.AdminPassword,
-    string connection = ApiFactory.UnusedConnection) : WebApplicationFactory<Program>
+    string connection = ApiFactory.UnusedConnection,
+    string adminEmail = "") : WebApplicationFactory<Program>
 {
     public const string AdminEmail = "admin@hillystore.com";
     public const string AdminPassword = "test-admin-password";
@@ -28,6 +29,7 @@ public sealed class ApiFactory(
     {
         builder.UseEnvironment(environment);
         builder.UseSetting("Jwt:Secret", secret);
+        builder.UseSetting("ADMIN_DEFAULT_EMAIL", adminEmail);
         builder.UseSetting("ADMIN_DEFAULT_PASSWORD", adminPassword);
         builder.UseSetting("ConnectionStrings:DefaultConnection", connection);
         if (connection != UnusedConnection)

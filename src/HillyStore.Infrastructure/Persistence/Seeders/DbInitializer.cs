@@ -1,4 +1,5 @@
 using HillyStore.Application.Common.Interfaces;
+using HillyStore.Application.DTOs;
 using HillyStore.Application.Validators;
 using HillyStore.Domain.Entities;
 using HillyStore.Domain.Enums;
@@ -12,6 +13,9 @@ namespace HillyStore.Infrastructure.Persistence.Seeders;
 
 public class DbInitializer
 {
+    private const string FallbackAdminEmail = "admin@hillystore.com";
+    private const int MaxAdminEmailLength = 150; // columna varchar(150)
+
     private readonly AppDbContext _context;
     private readonly IPasswordHasher _passwordHasher;
     private readonly IConfiguration _configuration;
@@ -124,9 +128,25 @@ public class DbInitializer
                         $"No hay administradores y 'ADMIN_DEFAULT_PASSWORD' falta o tiene menos de {ChangePasswordRequestValidator.MinPasswordLength} caracteres. Configúralo y reinicia la API (ver README).");
                 }
 
+                var configuredEmail = _configuration["ADMIN_DEFAULT_EMAIL"];
+                if (string.IsNullOrWhiteSpace(configuredEmail))
+                {
+                    _logger.LogWarning("Falta 'ADMIN_DEFAULT_EMAIL': el administrador se crea con {Email}, que es público en el repositorio.", FallbackAdminEmail);
+                    configuredEmail = FallbackAdminEmail;
+                }
+
+                var email = configuredEmail.Trim().ToLowerInvariant();
+
+                // Mismas reglas que el login: un correo que no las cumpla dejaría la cuenta sin acceso
+                if (email.Length > MaxAdminEmailLength || !new AuthLoginRequestValidator().Validate(new AuthLoginRequest(email, defaultPassword)).IsValid)
+                {
+                    throw new InvalidOperationException(
+                        $"'ADMIN_DEFAULT_EMAIL' no es un correo válido de hasta {MaxAdminEmailLength} caracteres. Corrígelo y reinicia la API (ver README).");
+                }
+
                 var admin = new AdminUser
                 {
-                    Email = "admin@hillystore.com",
+                    Email = email,
                     DisplayName = "Dueña HillyStore",
                     PasswordHash = _passwordHasher.HashPassword(defaultPassword),
                     IsActive = true,
@@ -135,7 +155,7 @@ public class DbInitializer
 
                 await _context.AdminUsers.AddAsync(admin);
                 await _context.SaveChangesAsync();
-                _logger.LogInformation("Usuario administrador inicial sembrado: admin@hillystore.com.");
+                _logger.LogInformation("Usuario administrador inicial sembrado: {Email}.", email);
             }
         }
         catch (Exception ex)

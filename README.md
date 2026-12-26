@@ -23,11 +23,13 @@ Backend oficial de **HillyStore** (Baní, República Dominicana). Implementa Cle
 Los secretos no se guardan en el repositorio. En desarrollo, usa `user-secrets` desde `src/HillyStore.Api`:
 ```bash
 dotnet user-secrets set "Jwt:Secret" "<mínimo 32 bytes aleatorios, p. ej. openssl rand -hex 32>"
+dotnet user-secrets set "ADMIN_DEFAULT_EMAIL" "<correo para entrar al panel>"
 dotnet user-secrets set "ADMIN_DEFAULT_PASSWORD" "<mínimo 12 caracteres>"
 dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=hillystoredb;Username=postgres;Password=<tu_password>"
 ```
 * Sin `Jwt:Secret` la API no arranca. Sin cadena de conexión solo arranca en desarrollo, con base en memoria.
-* `ADMIN_DEFAULT_PASSWORD` solo se usa para crear el primer administrador (`admin@hillystore.com`). Para cambiarla después: `POST /api/auth/change-password`.
+* `ADMIN_DEFAULT_EMAIL` y `ADMIN_DEFAULT_PASSWORD` solo se usan para crear el primer administrador. Sin correo se usa `admin@hillystore.com`, que es público: define uno propio en producción.
+* Para cambiar la contraseña después: `POST /api/auth/change-password`. Cierra todas las sesiones, incluida la actual. Las sesiones duran 1 día (`Jwt:ExpiryDays`).
 
 ### 3. Ejecutar la API
 ```bash
@@ -71,7 +73,7 @@ Las pruebas de PostgreSQL se omiten salvo que definas `TEST_POSTGRES` con un ser
 ```bash
 TEST_POSTGRES="Host=localhost;Port=5432;Username=postgres;Password=<password>" dotnet test
 ```
-GitHub Actions ejecuta todas las pruebas, busca paquetes vulnerables y construye la imagen de Docker en cada push a `main` y en cada pull request.
+GitHub Actions ejecuta todas las pruebas, busca paquetes vulnerables y arranca los contenedores de Docker en cada push a `main` y en cada pull request.
 
 ### 7. Estado del servicio
 * `GET /health/live`: el proceso responde.

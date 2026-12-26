@@ -7,7 +7,7 @@ namespace HillyStore.Infrastructure.Security;
 public sealed record JwtOptions(string Issuer, string Audience, int ExpiryDays, SymmetricSecurityKey SigningKey)
 {
     private const int MinSecretBytes = 32; // HMAC-SHA256 requiere al menos 256 bits
-    private const int DefaultExpiryDays = 7;
+    private const int DefaultExpiryDays = 1;
 
     public static JwtOptions FromConfiguration(IConfiguration configuration)
     {

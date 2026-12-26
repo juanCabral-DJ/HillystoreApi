@@ -11,6 +11,7 @@ services:
       - ASPNETCORE_ENVIRONMENT=Production
       - ConnectionStrings__DefaultConnection=Host=db;Port=5432;Database=hillystoredb;Username=postgres;Password=${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
       - Jwt__Secret=${JWT_SECRET:?Define JWT_SECRET en .env}
+      - ADMIN_DEFAULT_EMAIL=${ADMIN_DEFAULT_EMAIL:?Define ADMIN_DEFAULT_EMAIL en .env}
       - ADMIN_DEFAULT_PASSWORD=${ADMIN_DEFAULT_PASSWORD:?Define ADMIN_DEFAULT_PASSWORD en .env}
       - Cors__AllowedOrigins__0=http://localhost:4200
       - Cors__AllowedOrigins__1=http://localhost:4000

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using HillyStore.Application.Common.Interfaces;
 using HillyStore.Infrastructure.Persistence;
 using HillyStore.Infrastructure.Persistence.Seeders;
@@ -63,10 +64,29 @@ public static class DependencyInjection
                 ValidateLifetime = true,
                 ClockSkew = TimeSpan.Zero
             };
+            options.Events = new JwtBearerEvents { OnTokenValidated = RejectRevokedSessionAsync };
         });
 
         services.AddAuthorization();
 
         return services;
+    }
+
+    // La firma sola no basta: el token deja de valer si la cuenta se desactiva o cambia de contraseña
+    private static async Task RejectRevokedSessionAsync(TokenValidatedContext context)
+    {
+        var services = context.HttpContext.RequestServices;
+        var session = context.Principal!;
+
+        var admin = int.TryParse(session.FindFirstValue(ClaimTypes.NameIdentifier), out var adminId)
+            ? await services.GetRequiredService<IAppDbContext>().AdminUsers
+                .AsNoTracking()
+                .FirstOrDefaultAsync(u => u.Id == adminId, context.HttpContext.RequestAborted)
+            : null;
+
+        if (!services.GetRequiredService<IJwtService>().IsSessionValid(session, admin))
+        {
+            context.Fail("La sesión ya no es válida.");
+        }
     }
 }

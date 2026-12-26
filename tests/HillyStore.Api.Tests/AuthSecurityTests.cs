@@ -47,7 +47,71 @@ public class AuthSecurityTests
         Assert.Equal(HttpStatusCode.OK, (await LoginAsync(client, NewPassword)).StatusCode);
     }
 
+    [Fact]
+    public async Task Seeder_CreatesAdmin_WithConfiguredEmail()
+    {
+        using var factory = new ApiFactory(adminEmail: "  Duena@Example.com ");
+        var client = factory.CreateClient();
+
+        Assert.Equal(HttpStatusCode.OK, (await LoginAsync(client, AdminPassword, "duena@example.com")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await LoginAsync(client, AdminPassword)).StatusCode);
+    }
+
     // --- Errores y extremos ---
+
+    [Fact]
+    public async Task ChangePassword_ClosesEveryOpenSession()
+    {
+        using var factory = new ApiFactory();
+        var client = factory.CreateClient();
+        var otherDevice = factory.CreateClient();
+        await ApiFactory.AuthenticateAsync(client);
+        await ApiFactory.AuthenticateAsync(otherDevice);
+
+        await client.PostAsJsonAsync("/api/auth/change-password", new ChangePasswordRequest(AdminPassword, NewPassword));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/admin/products")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await otherDevice.GetAsync("/api/admin/products")).StatusCode);
+
+        var body = await (await LoginAsync(client, NewPassword)).Content.ReadFromJsonAsync<AuthLoginResponse>();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", body!.Token);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/admin/products")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AdminEndpoint_RejectsToken_WhenAccountIsDeactivatedOrDeleted(bool delete)
+    {
+        using var factory = new ApiFactory();
+        var client = factory.CreateClient();
+        await ApiFactory.AuthenticateAsync(client);
+        using var scope = factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var admin = await context.AdminUsers.SingleAsync();
+        admin.IsActive = false;
+        if (delete)
+        {
+            context.AdminUsers.Remove(admin);
+        }
+
+        await context.SaveChangesAsync();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/admin/products")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("sin-arroba")]
+    [InlineData("@example.com")]
+    [InlineData("150+")]
+    public async Task Seeder_DoesNotCreateAdmin_WhenEmailIsInvalid(string email)
+    {
+        using var factory = new ApiFactory(adminEmail: email == "150+" ? new string('a', 150) + "@example.com" : email);
+        factory.CreateClient();
+        using var scope = factory.Services.CreateScope();
+
+        Assert.False(await scope.ServiceProvider.GetRequiredService<AppDbContext>().AdminUsers.AnyAsync());
+    }
 
     [Theory]
     [InlineData("")]
