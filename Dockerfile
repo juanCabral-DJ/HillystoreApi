@@ -26,4 +26,6 @@ ENV ASPNETCORE_ENVIRONMENT=Production
 
 COPY --from=build /app/publish .
 
-ENTRYPOINT ["dotnet", "HillyStore.Api.dll"]
+# Arranca como root solo para dar a 'app' permiso sobre las fotos (los volúmenes se montan como root);
+# la API corre siempre como 'app', sin privilegios.
+ENTRYPOINT ["sh", "-c", "mkdir -p wwwroot/uploads/products && chown -R app:app wwwroot/uploads && exec setpriv --reuid=app --regid=app --clear-groups --no-new-privs env HOME=/home/app dotnet HillyStore.Api.dll"]

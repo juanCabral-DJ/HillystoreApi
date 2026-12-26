@@ -47,12 +47,22 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      POSTGRES_PASSWORD: ci-only-password
+      JWT_SECRET: ci-only-secret-ci-only-secret-ci-only
+      ADMIN_DEFAULT_EMAIL: ci@example.com
+      ADMIN_DEFAULT_PASSWORD: ci-only-password
     steps:
       - uses: actions/checkout@v4
       - name: Validate docker-compose.yml
         run: docker compose config --quiet
-        env:
-          POSTGRES_PASSWORD: ci-only
-          JWT_SECRET: ci-only
-          ADMIN_DEFAULT_PASSWORD: ci-only
-      - run: docker build .
+      - name: Start the API with its database
+        run: |
+          docker compose up --build -d
+          curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors http://localhost:5000/health/ready
+      - name: Check the API runs unprivileged and owns the photos folder
+        run: |
+          test "$(docker compose exec -T api stat -c %U /proc/1)" = app
+          test "$(docker compose exec -T api stat -c %U /app/wwwroot/uploads/products)" = app
+      - if: failure()
+        run: docker compose logs
