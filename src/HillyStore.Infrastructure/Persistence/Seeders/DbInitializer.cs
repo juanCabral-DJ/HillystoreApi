@@ -1,15 +1,21 @@
 using HillyStore.Application.Common.Interfaces;
+using HillyStore.Application.DTOs;
+using HillyStore.Application.Validators;
 using HillyStore.Domain.Entities;
 using HillyStore.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using Npgsql;
 
 namespace HillyStore.Infrastructure.Persistence.Seeders;
 
 public class DbInitializer
 {
+    private const string FallbackAdminEmail = "admin@hillystore.com";
+    private const int MaxAdminEmailLength = 150; // columna varchar(150)
+
     private readonly AppDbContext _context;
     private readonly IPasswordHasher _passwordHasher;
     private readonly IConfiguration _configuration;
@@ -27,8 +33,7 @@ public class DbInitializer
     {
         try
         {
-            await EnsureDatabaseCreatedAsync();
-            await _context.Database.EnsureCreatedAsync();
+            await ApplyMigrationsAsync();
 
             // 1. Categorías iniciales
             if (!await _context.Categories.AnyAsync())
@@ -56,7 +61,7 @@ public class DbInitializer
             {
                 var settings = new StoreSettings
                 {
-                    WhatsAppNumber = "8295551234",
+                    WhatsAppNumber = "8097783748",
                     Address = "Calle 0001, El Llano, Baní, República Dominicana",
                     OpensAt = "09:00",
                     ClosesAt = "17:00",
@@ -73,25 +78,7 @@ public class DbInitializer
                 _logger.LogInformation("Ajustes de la tienda inicializados.");
             }
 
-            // 3. Usuario Administrador Inicial
-            if (!await _context.AdminUsers.AnyAsync())
-            {
-                var defaultPassword = Environment.GetEnvironmentVariable("ADMIN_DEFAULT_PASSWORD") ?? "AdminHilly2026!";
-                var admin = new AdminUser
-                {
-                    Email = "admin@hillystore.com",
-                    DisplayName = "Dueña HillyStore",
-                    PasswordHash = _passwordHasher.HashPassword(defaultPassword),
-                    IsActive = true,
-                    CreatedAt = DateTime.UtcNow
-                };
-
-                await _context.AdminUsers.AddAsync(admin);
-                await _context.SaveChangesAsync();
-                _logger.LogInformation("Usuario administrador inicial sembrado: admin@hillystore.com.");
-            }
-
-            // 4. Preguntas Frecuentes (FAQs)
+            // 3. Preguntas Frecuentes (FAQs)
             if (!await _context.Faqs.AnyAsync())
             {
                 var faqs = new List<Faq>
@@ -130,6 +117,46 @@ public class DbInitializer
                 await _context.SaveChangesAsync();
                 _logger.LogInformation("Preguntas frecuentes iniciales sembradas.");
             }
+
+            // 4. Usuario Administrador Inicial
+            if (!await _context.AdminUsers.AnyAsync())
+            {
+                var defaultPassword = _configuration["ADMIN_DEFAULT_PASSWORD"];
+                if (string.IsNullOrWhiteSpace(defaultPassword) || defaultPassword.Length < ChangePasswordRequestValidator.MinPasswordLength)
+                {
+                    throw new InvalidOperationException(
+                        $"No hay administradores y 'ADMIN_DEFAULT_PASSWORD' falta o tiene menos de {ChangePasswordRequestValidator.MinPasswordLength} caracteres. Configúralo y reinicia la API (ver README).");
+                }
+
+                var configuredEmail = _configuration["ADMIN_DEFAULT_EMAIL"];
+                if (string.IsNullOrWhiteSpace(configuredEmail))
+                {
+                    _logger.LogWarning("Falta 'ADMIN_DEFAULT_EMAIL': el administrador se crea con {Email}, que es público en el repositorio.", FallbackAdminEmail);
+                    configuredEmail = FallbackAdminEmail;
+                }
+
+                var email = configuredEmail.Trim().ToLowerInvariant();
+
+                // Mismas reglas que el login: un correo que no las cumpla dejaría la cuenta sin acceso
+                if (email.Length > MaxAdminEmailLength || !new AuthLoginRequestValidator().Validate(new AuthLoginRequest(email, defaultPassword)).IsValid)
+                {
+                    throw new InvalidOperationException(
+                        $"'ADMIN_DEFAULT_EMAIL' no es un correo válido de hasta {MaxAdminEmailLength} caracteres. Corrígelo y reinicia la API (ver README).");
+                }
+
+                var admin = new AdminUser
+                {
+                    Email = email,
+                    DisplayName = "Dueña HillyStore",
+                    PasswordHash = _passwordHasher.HashPassword(defaultPassword),
+                    IsActive = true,
+                    CreatedAt = DateTime.UtcNow
+                };
+
+                await _context.AdminUsers.AddAsync(admin);
+                await _context.SaveChangesAsync();
+                _logger.LogInformation("Usuario administrador inicial sembrado: {Email}.", email);
+            }
         }
         catch (Exception ex)
         {
@@ -137,40 +164,24 @@ public class DbInitializer
         }
     }
 
-    private async Task EnsureDatabaseCreatedAsync()
+    private async Task ApplyMigrationsAsync()
     {
-        var connectionString = _configuration.GetConnectionString("DefaultConnection");
-        if (string.IsNullOrWhiteSpace(connectionString)) return;
-
-        try
+        if (!_context.Database.IsRelational())
         {
-            var builder = new NpgsqlConnectionStringBuilder(connectionString);
-            var targetDatabase = builder.Database;
-
-            if (string.IsNullOrWhiteSpace(targetDatabase)) return;
-
-            // Conectar a la base de datos administrativa 'postgres' para verificar y crear la BD si no existe
-            builder.Database = "postgres";
-
-            await using var conn = new NpgsqlConnection(builder.ConnectionString);
-            await conn.OpenAsync();
-
-            await using var checkCmd = new NpgsqlCommand(
-                $"SELECT 1 FROM pg_database WHERE datname = '{targetDatabase}';", conn);
-            var exists = await checkCmd.ExecuteScalarAsync();
-
-            if (exists == null)
-            {
-                _logger.LogInformation("La base de datos '{TargetDatabase}' no existe en PostgreSQL. Creándola automáticamente...", targetDatabase);
-                await using var createCmd = new NpgsqlCommand(
-                    $"CREATE DATABASE \"{targetDatabase}\";", conn);
-                await createCmd.ExecuteNonQueryAsync();
-                _logger.LogInformation("Base de datos '{TargetDatabase}' creada exitosamente.", targetDatabase);
-            }
+            await _context.Database.EnsureCreatedAsync();
+            return;
         }
-        catch (Exception ex)
+
+        // Bases creadas con EnsureCreated: tienen tablas pero no historial de migraciones
+        var creator = _context.GetService<IRelationalDatabaseCreator>();
+        if (await creator.ExistsAsync() && !(await _context.Database.GetAppliedMigrationsAsync()).Any()
+            && await _context.Database.SqlQuery<bool>($"SELECT to_regclass('categories') IS NOT NULL AS \"Value\"").SingleAsync())
         {
-            _logger.LogWarning("Verificación/creación automática de base de datos finalizada: {Message}", ex.Message);
+            throw new InvalidOperationException(
+                "La base de datos tiene tablas pero no historial de migraciones. Haz un respaldo y ejecuta scripts/baseline-existing-database.sql antes de reiniciar la API (ver README).");
         }
+
+        // Crea la base de datos si no existe y aplica las migraciones pendientes
+        await _context.Database.MigrateAsync();
     }
 }

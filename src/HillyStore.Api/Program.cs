@@ -1,11 +1,17 @@
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using HillyStore.Api.Endpoints.Admin;
 using HillyStore.Api.Endpoints.Auth;
 using HillyStore.Api.Endpoints.Public;
 using HillyStore.Api.Middlewares;
 using HillyStore.Application;
+using HillyStore.Application.Common.Models;
 using HillyStore.Infrastructure;
+using HillyStore.Infrastructure.Persistence;
 using HillyStore.Infrastructure.Persistence.Seeders;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -20,9 +26,23 @@ builder.Services.Configure<Microsoft.AspNetCore.Mvc.JsonOptions>(options =>
     options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
 });
 
+// Los errores de binding pasan por GlobalExceptionHandlerMiddleware en todos los entornos
+builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
+
+// Fuera de desarrollo no se permite el fallback a base de datos en memoria
+if (!builder.Environment.IsDevelopment() && string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("DefaultConnection")))
+{
+    throw new InvalidOperationException("Falta 'ConnectionStrings:DefaultConnection'. Configúrala con la variable de entorno ConnectionStrings__DefaultConnection.");
+}
+
 // 1. Inyección de dependencias (Clean Architecture)
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+
+// Lista para recibir tráfico solo si la base responde y tiene el esquema al día
+builder.Services.AddHealthChecks()
+    .AddDbContextCheck<AppDbContext>(customTestQuery: async (db, cancellationToken) =>
+        !db.Database.IsRelational() || !(await db.Database.GetPendingMigrationsAsync(cancellationToken)).Any());
 
 // 2. Swagger / OpenAPI con soporte para Authorization Bearer JWT
 builder.Services.AddEndpointsApiExplorer();
@@ -76,6 +96,47 @@ builder.Services.AddCors(options =>
     });
 });
 
+// Redes (CIDR) de los proxies propios. Solo a ellos se les cree X-Forwarded-For: cualquier otro
+// podría inventarse la IP y saltarse el límite de intentos.
+var trustedNetworks = (builder.Configuration.GetSection("ForwardedHeaders:TrustedNetworks").Get<string[]>() ?? [])
+    .Where(cidr => !string.IsNullOrWhiteSpace(cidr))
+    .Select(cidr => Microsoft.AspNetCore.HttpOverrides.IPNetwork.TryParse(cidr.Trim(), out var network)
+        ? network
+        : throw new InvalidOperationException($"'ForwardedHeaders:TrustedNetworks' contiene una red no válida: '{cidr}'. Usa el formato CIDR, p. ej. 10.0.0.0/8."))
+    .ToList();
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
+    options.ForwardLimit = null; // recorre la cadena hasta la primera IP que no sea de un proxy propio
+    options.KnownProxies.Clear();
+    options.KnownNetworks.Clear();
+    trustedNetworks.ForEach(options.KnownNetworks.Add);
+});
+
+// Límite de intentos por IP en los endpoints de autenticación
+const int authAttemptsPerMinute = 10;
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddPolicy(AuthEndpoints.RateLimitPolicy, httpContext => RateLimitPartition.GetFixedWindowLimiter(
+        httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = authAttemptsPerMinute, Window = TimeSpan.FromMinutes(1) }));
+
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        var response = context.HttpContext.Response;
+        response.StatusCode = StatusCodes.Status429TooManyRequests;
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+        {
+            response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString();
+        }
+
+        await response.WriteAsJsonAsync(
+            new ApiError(StatusCodes.Status429TooManyRequests, "TOO_MANY_REQUESTS", "Demasiados intentos. Espera un minuto e inténtalo de nuevo."),
+            cancellationToken);
+    };
+});
+
 var app = builder.Build();
 
 // 4. Sembrado de base de datos automático al iniciar
@@ -94,28 +155,41 @@ using (var scope = app.Services.CreateScope())
 }
 
 // 5. Pipeline HTTP
+if (trustedNetworks.Count > 0)
+{
+    app.UseForwardedHeaders(); // primero: el resto del pipeline ya ve la IP del visitante
+}
+
 app.UseMiddleware<GlobalExceptionHandlerMiddleware>();
 
-// Habilitar Swagger siempre en desarrollo y pruebas
-app.UseSwagger();
-app.UseSwaggerUI(c =>
+// Swagger solo en desarrollo
+if (app.Environment.IsDevelopment())
 {
-    c.SwaggerEndpoint("/swagger/v1/swagger.json", "HillyStore API v1");
-    c.RoutePrefix = "swagger";
-    c.DocumentTitle = "HillyStore API - Documentación Swagger";
-    c.DisplayRequestDuration();
-});
+    app.UseSwagger();
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "HillyStore API v1");
+        c.RoutePrefix = "swagger";
+        c.DocumentTitle = "HillyStore API - Documentación Swagger";
+        c.DisplayRequestDuration();
+    });
 
-// Redirigir la raíz / hacia /swagger
-app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
+    // Redirigir la raíz / hacia /swagger
+    app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
+}
 
 app.UseCors("FrontendPolicy");
+app.UseRateLimiter();
 
 // Servir archivos estáticos de fotos (/uploads/products/*.webp)
 app.UseStaticFiles();
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+// live: el proceso responde · ready: además, la base de datos está operativa
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/health/ready");
 
 // 6. Registro de Minimal APIs Públicas
 var publicApi = app.MapGroup("/api");
@@ -135,3 +209,6 @@ adminApi.MapAdminSettingsEndpoints();
 adminApi.MapAdminFaqEndpoints();
 
 app.Run();
+
+// Visible para las pruebas de integración (WebApplicationFactory)
+public partial class Program { }

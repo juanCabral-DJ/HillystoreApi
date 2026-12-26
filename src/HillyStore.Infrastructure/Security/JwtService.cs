@@ -1,33 +1,29 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
 using HillyStore.Application.Common.Interfaces;
 using HillyStore.Domain.Entities;
-using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 
 namespace HillyStore.Infrastructure.Security;
 
 public class JwtService : IJwtService
 {
-    private readonly IConfiguration _configuration;
+    private const string PasswordFingerprintClaim = "pwd";
 
-    public JwtService(IConfiguration configuration)
+    private readonly JwtOptions _options;
+
+    public JwtService(JwtOptions options)
     {
-        _configuration = configuration;
+        _options = options;
     }
 
     public (string Token, DateTime ExpiresAt) GenerateToken(AdminUser user)
     {
-        var secret = _configuration["Jwt:Secret"] ?? "HillyStore_Super_Secret_Key_For_Jwt_2026_Baní!";
-        var issuer = _configuration["Jwt:Issuer"] ?? "HillyStoreApi";
-        var audience = _configuration["Jwt:Audience"] ?? "HillyStoreUI";
-        var expiryDays = int.TryParse(_configuration["Jwt:ExpiryDays"], out var days) ? days : 7;
+        var credentials = new SigningCredentials(_options.SigningKey, SecurityAlgorithms.HmacSha256);
 
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
-        var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-
-        var expiresAt = DateTime.UtcNow.AddDays(expiryDays);
+        var expiresAt = DateTime.UtcNow.AddDays(_options.ExpiryDays);
 
         var claims = new[]
         {
@@ -35,6 +31,7 @@ public class JwtService : IJwtService
             new Claim(JwtRegisteredClaimNames.Email, user.Email),
             new Claim("displayName", user.DisplayName),
             new Claim(ClaimTypes.Role, "Admin"),
+            new Claim(PasswordFingerprintClaim, PasswordFingerprint(user)),
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
 
@@ -42,8 +39,8 @@ public class JwtService : IJwtService
         {
             Subject = new ClaimsIdentity(claims),
             Expires = expiresAt,
-            Issuer = issuer,
-            Audience = audience,
+            Issuer = _options.Issuer,
+            Audience = _options.Audience,
             SigningCredentials = credentials
         };
 
@@ -52,4 +49,11 @@ public class JwtService : IJwtService
 
         return (tokenHandler.WriteToken(token), expiresAt);
     }
+
+    public bool IsSessionValid(ClaimsPrincipal session, AdminUser? user) =>
+        user is { IsActive: true } && session.FindFirstValue(PasswordFingerprintClaim) == PasswordFingerprint(user);
+
+    // Cambia con cada contraseña nueva. Va con HMAC para no exponer nada del hash dentro del token
+    private string PasswordFingerprint(AdminUser user) =>
+        Convert.ToHexString(HMACSHA256.HashData(_options.SigningKey.Key, Encoding.UTF8.GetBytes(user.PasswordHash)));
 }

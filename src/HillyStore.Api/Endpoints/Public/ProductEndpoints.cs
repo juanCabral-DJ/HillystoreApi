@@ -41,7 +41,7 @@ public static class ProductEndpoints
             .Include(p => p.Category)
             .Include(p => p.Sizes)
             .Include(p => p.Images)
-            .AsQueryable();
+            .Where(p => p.Category.IsActive);
 
         // En endpoints públicos solo mostrar disponibles por defecto
         if (filters.IsAvailable.HasValue)
@@ -88,8 +88,8 @@ public static class ProductEndpoints
 
         var totalCount = await query.CountAsync(cancellationToken);
 
-        var page = Math.Max(1, filters.Page);
-        var pageSize = Math.Clamp(filters.PageSize, 1, 48);
+        var page = Math.Clamp(filters.Page, 1, ProductFilterParams.MaxPage);
+        var pageSize = Math.Clamp(filters.PageSize, 1, ProductFilterParams.MaxPageSize);
 
         var products = await query
             .OrderByDescending(p => p.IsFeatured)
@@ -108,7 +108,7 @@ public static class ProductEndpoints
                 p.Category.Name,
                 p.Category.Slug,
                 p.Category.UsesSizes,
-                p.Images.OrderBy(i => i.SortOrder).Select(i => i.Url).FirstOrDefault(),
+                p.Images.OrderByDescending(i => i.IsPrimary).ThenBy(i => i.SortOrder).Select(i => i.Url).FirstOrDefault(),
                 p.Sizes.Where(s => s.InStock).Select(s => s.Label).ToList()
             ))
             .ToListAsync(cancellationToken);
@@ -123,7 +123,7 @@ public static class ProductEndpoints
     {
         var products = await context.Products
             .AsNoTracking()
-            .Where(p => p.IsFeatured && p.IsAvailable)
+            .Where(p => p.IsFeatured && p.IsAvailable && p.Category.IsActive)
             .Include(p => p.Category)
             .Include(p => p.Sizes)
             .Include(p => p.Images)
@@ -141,7 +141,7 @@ public static class ProductEndpoints
                 p.Category.Name,
                 p.Category.Slug,
                 p.Category.UsesSizes,
-                p.Images.OrderBy(i => i.SortOrder).Select(i => i.Url).FirstOrDefault(),
+                p.Images.OrderByDescending(i => i.IsPrimary).ThenBy(i => i.SortOrder).Select(i => i.Url).FirstOrDefault(),
                 p.Sizes.Where(s => s.InStock).Select(s => s.Label).ToList()
             ))
             .ToListAsync(cancellationToken);
@@ -159,7 +159,7 @@ public static class ProductEndpoints
             .Include(p => p.Category)
             .Include(p => p.Sizes)
             .Include(p => p.Images)
-            .FirstOrDefaultAsync(p => p.Slug == slug, cancellationToken);
+            .FirstOrDefaultAsync(p => p.Slug == slug && p.Category.IsActive, cancellationToken);
 
         if (product == null)
         {
