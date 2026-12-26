@@ -10,6 +10,7 @@ using HillyStore.Infrastructure;
 using HillyStore.Infrastructure.Persistence;
 using HillyStore.Infrastructure.Persistence.Seeders;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
 
@@ -95,6 +96,24 @@ builder.Services.AddCors(options =>
     });
 });
 
+// Redes (CIDR) de los proxies propios. Solo a ellos se les cree X-Forwarded-For: cualquier otro
+// podría inventarse la IP y saltarse el límite de intentos.
+var trustedNetworks = (builder.Configuration.GetSection("ForwardedHeaders:TrustedNetworks").Get<string[]>() ?? [])
+    .Where(cidr => !string.IsNullOrWhiteSpace(cidr))
+    .Select(cidr => Microsoft.AspNetCore.HttpOverrides.IPNetwork.TryParse(cidr.Trim(), out var network)
+        ? network
+        : throw new InvalidOperationException($"'ForwardedHeaders:TrustedNetworks' contiene una red no válida: '{cidr}'. Usa el formato CIDR, p. ej. 10.0.0.0/8."))
+    .ToList();
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
+    options.ForwardLimit = null; // recorre la cadena hasta la primera IP que no sea de un proxy propio
+    options.KnownProxies.Clear();
+    options.KnownNetworks.Clear();
+    trustedNetworks.ForEach(options.KnownNetworks.Add);
+});
+
 // Límite de intentos por IP en los endpoints de autenticación
 const int authAttemptsPerMinute = 10;
 builder.Services.AddRateLimiter(options =>
@@ -136,6 +155,11 @@ using (var scope = app.Services.CreateScope())
 }
 
 // 5. Pipeline HTTP
+if (trustedNetworks.Count > 0)
+{
+    app.UseForwardedHeaders(); // primero: el resto del pipeline ya ve la IP del visitante
+}
+
 app.UseMiddleware<GlobalExceptionHandlerMiddleware>();
 
 // Swagger solo en desarrollo

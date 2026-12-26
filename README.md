@@ -43,6 +43,13 @@ docker compose up --build
 ```
 `POSTGRES_PASSWORD` solo se aplica al crear el volumen. Si ya existe, cambia primero la contraseña con `ALTER USER postgres PASSWORD '...'`.
 
+**Detrás de un proxy** (el servidor de HillyStoreUI, Render, Nginx...) indica las redes de tus proxies en formato CIDR. Sin esto, el límite de 10 intentos de login por minuto lo comparten todos los visitantes:
+```bash
+ForwardedHeaders__TrustedNetworks__0=10.0.0.0/8
+ForwardedHeaders__TrustedNetworks__1=203.0.113.7/32   # IP de salida del frontend, si llega por internet
+```
+Incluye todos los saltos entre el visitante y la API, y solo redes que controles: a cualquiera de ellas se le cree la IP que envíe.
+
 ### 5. Base de datos y migraciones
 La API crea la base si no existe y aplica las migraciones pendientes al arrancar.
 
