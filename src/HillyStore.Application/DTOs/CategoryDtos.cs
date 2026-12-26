@@ -1,3 +1,5 @@
+using HillyStore.Domain.Enums;
+
 namespace HillyStore.Application.DTOs;
 
 public record CategoryDto(
@@ -7,7 +9,8 @@ public record CategoryDto(
     bool UsesSizes,
     int SortOrder,
     bool IsActive,
-    string? ImageUrl = null
+    string? ImageUrl = null,
+    Audience? Audience = null
 );
 
 public record UpsertCategoryRequest(
@@ -16,5 +19,6 @@ public record UpsertCategoryRequest(
     bool UsesSizes,
     int SortOrder,
     bool IsActive,
-    string? ImageUrl = null
+    string? ImageUrl = null,
+    Audience? Audience = null
 );

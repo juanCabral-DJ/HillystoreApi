@@ -30,6 +30,12 @@ public class CategoryConfiguration : IEntityTypeConfiguration<Category>
             .HasMaxLength(500)
             .IsRequired(false);
 
+        builder.Property(c => c.Audience)
+            .HasColumnName("audience")
+            .HasMaxLength(20)
+            .HasConversion<string>()
+            .IsRequired(false);
+
         builder.Property(c => c.UsesSizes)
             .HasColumnName("uses_sizes")
             .IsRequired();

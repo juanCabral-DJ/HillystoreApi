@@ -56,7 +56,8 @@ public static class AdminCategoryEndpoints
                 c.UsesSizes,
                 c.SortOrder,
                 c.IsActive,
-                c.ImageUrl
+                c.ImageUrl,
+                c.Audience
             ))
             .ToListAsync(cancellationToken);
 
@@ -86,6 +87,7 @@ public static class AdminCategoryEndpoints
             Name = request.Name.Trim(),
             Slug = slug,
             ImageUrl = request.ImageUrl?.Trim(),
+            Audience = request.Audience,
             UsesSizes = request.UsesSizes,
             SortOrder = request.SortOrder,
             IsActive = request.IsActive,
@@ -96,7 +98,7 @@ public static class AdminCategoryEndpoints
         await context.SaveChangesAsync(cancellationToken);
 
         return TypedResults.Created($"/api/admin/categories/{category.Id}", new CategoryDto(
-            category.Id, category.Name, category.Slug, category.UsesSizes, category.SortOrder, category.IsActive, category.ImageUrl
+            category.Id, category.Name, category.Slug, category.UsesSizes, category.SortOrder, category.IsActive, category.ImageUrl, category.Audience
         ));
     }
 
@@ -133,6 +135,7 @@ public static class AdminCategoryEndpoints
             category.ImageUrl = string.IsNullOrWhiteSpace(request.ImageUrl) ? null : request.ImageUrl.Trim();
         }
 
+        category.Audience = request.Audience;
         category.UsesSizes = request.UsesSizes;
         category.SortOrder = request.SortOrder;
         category.IsActive = request.IsActive;
@@ -140,7 +143,7 @@ public static class AdminCategoryEndpoints
         await context.SaveChangesAsync(cancellationToken);
 
         return TypedResults.Ok(new CategoryDto(
-            category.Id, category.Name, category.Slug, category.UsesSizes, category.SortOrder, category.IsActive, category.ImageUrl
+            category.Id, category.Name, category.Slug, category.UsesSizes, category.SortOrder, category.IsActive, category.ImageUrl, category.Audience
         ));
     }
 
@@ -176,7 +179,8 @@ public static class AdminCategoryEndpoints
             category.UsesSizes,
             category.SortOrder,
             category.IsActive,
-            category.ImageUrl
+            category.ImageUrl,
+            category.Audience
         ));
     }
 

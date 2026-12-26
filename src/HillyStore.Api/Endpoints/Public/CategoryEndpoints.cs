@@ -32,7 +32,8 @@ public static class CategoryEndpoints
                 c.UsesSizes,
                 c.SortOrder,
                 c.IsActive,
-                c.ImageUrl
+                c.ImageUrl,
+                c.Audience
             ))
             .ToListAsync(cancellationToken);
 

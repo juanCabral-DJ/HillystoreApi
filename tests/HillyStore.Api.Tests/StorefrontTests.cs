@@ -25,8 +25,8 @@ public sealed class StorefrontTests : IAsyncLifetime
     private static object ProductBody(string name = "Vestido", string? slug = null, decimal price = 100, int categoryId = 1, object? sizes = null) =>
         new { name, slug, price, audience = "Mujeres", categoryId, isAvailable = true, isFeatured = true, sizes };
 
-    private static object CategoryBody(bool isActive = true, string? imageUrl = null) =>
-        new { name = "Vestidos", slug = "vestidos", usesSizes = true, sortOrder = 1, isActive, imageUrl };
+    private static object CategoryBody(bool isActive = true, string? imageUrl = null, object? audience = null) =>
+        new { name = "Vestidos", slug = "vestidos", usesSizes = true, sortOrder = 1, isActive, imageUrl, audience };
 
     private async Task<JsonElement> CreateProductAsync(string name = "Vestido")
     {
@@ -82,6 +82,28 @@ public sealed class StorefrontTests : IAsyncLifetime
     }
 
     // --- Errores y extremos ---
+
+    [Fact]
+    public async Task UpdateCategory_SavesAudience_AndClearsIt_WhenNull()
+    {
+        await _client.PutAsJsonAsync("/api/admin/categories/1", CategoryBody(audience: "Hombres"));
+        var saved = await _client.GetFromJsonAsync<JsonElement>("/api/categories");
+        await _client.PutAsJsonAsync("/api/admin/categories/1", CategoryBody());
+        var cleared = await _client.GetFromJsonAsync<JsonElement>("/api/admin/categories");
+
+        Assert.Equal("Hombres", saved[0].GetProperty("audience").GetString());
+        Assert.Equal(JsonValueKind.Null, cleared[0].GetProperty("audience").ValueKind);
+    }
+
+    [Theory]
+    [InlineData("Ninos")]
+    [InlineData(99)]
+    public async Task UpdateCategory_RejectsUnknownAudience(object audience)
+    {
+        var response = await _client.PutAsJsonAsync("/api/admin/categories/1", CategoryBody(audience: audience));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
 
     [Fact]
     public async Task DeletingPrimaryImage_PromotesTheNextOne()

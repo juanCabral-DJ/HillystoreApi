@@ -17,6 +17,9 @@ public class UpsertCategoryRequestValidator : AbstractValidator<UpsertCategoryRe
         RuleFor(x => x.ImageUrl)
             .MaximumLength(500).WithMessage("La URL de la imagen no puede exceder 500 caracteres.");
 
+        RuleFor(x => x.Audience)
+            .IsInEnum().WithMessage("El público debe ser Mujeres, Hombres o quedar vacío.");
+
         RuleFor(x => x.SortOrder)
             .GreaterThanOrEqualTo(0).WithMessage("El orden debe ser igual o mayor a 0.");
     }

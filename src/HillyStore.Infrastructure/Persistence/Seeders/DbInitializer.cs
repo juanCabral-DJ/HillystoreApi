@@ -40,9 +40,9 @@ public class DbInitializer
             {
                 var categories = new List<Category>
                 {
-                    new() { Name = "Vestidos", Slug = "vestidos", UsesSizes = true, SortOrder = 1, IsActive = true },
+                    new() { Name = "Vestidos", Slug = "vestidos", Audience = Audience.Mujeres, UsesSizes = true, SortOrder = 1, IsActive = true },
                     new() { Name = "Camisas", Slug = "camisas", UsesSizes = true, SortOrder = 2, IsActive = true },
-                    new() { Name = "Tops & Blusas", Slug = "tops-blusas", UsesSizes = true, SortOrder = 3, IsActive = true },
+                    new() { Name = "Tops & Blusas", Slug = "tops-blusas", Audience = Audience.Mujeres, UsesSizes = true, SortOrder = 3, IsActive = true },
                     new() { Name = "Pantalones & Jeans", Slug = "pantalones", UsesSizes = true, SortOrder = 4, IsActive = true },
                     new() { Name = "Polos & T-Shirts", Slug = "polos-t-shirts", UsesSizes = true, SortOrder = 5, IsActive = true },
                     new() { Name = "Conjuntos & Blazers", Slug = "conjuntos-blazers", UsesSizes = true, SortOrder = 6, IsActive = true },

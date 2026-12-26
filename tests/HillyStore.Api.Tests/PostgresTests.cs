@@ -3,9 +3,12 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using HillyStore.Api.Middlewares;
 using HillyStore.Domain.Entities;
+using HillyStore.Domain.Enums;
 using HillyStore.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.Internal;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -80,11 +83,25 @@ public sealed class PostgresTests : IAsyncLifetime
     // --- Errores y extremos ---
 
     [PostgresFact]
+    public async Task AddCategoryAudience_KeepsExistingCategories()
+    {
+        await using var context = CreateContext();
+        await context.GetService<IMigrator>().MigrateAsync("InitialCreate");
+        await context.Database.ExecuteSqlRawAsync(
+            "INSERT INTO categories (name, slug, uses_sizes, sort_order, is_active, created_at) VALUES ('Vestidos', 'vestidos', true, 1, true, now()), ('Camisas', 'camisas', true, 2, true, now())");
+
+        await context.Database.MigrateAsync();
+
+        var categories = await context.Categories.OrderBy(c => c.SortOrder).ToListAsync();
+        Assert.Equal(new Audience?[] { Audience.Mujeres, null }, categories.Select(c => c.Audience));
+    }
+
+    [PostgresFact]
     public async Task Startup_DoesNotTouchDatabasesWithoutMigrationHistory_UntilBaselined()
     {
         await using var context = CreateContext();
         await context.Database.EnsureCreatedAsync();
-        await context.Database.ExecuteSqlRawAsync("ALTER TABLE categories DROP COLUMN image_url");
+        await context.Database.ExecuteSqlRawAsync("ALTER TABLE categories DROP COLUMN image_url, DROP COLUMN audience");
 
         using (var factory = new ApiFactory(connection: _connection))
         {
