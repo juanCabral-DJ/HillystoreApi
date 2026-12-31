@@ -57,5 +57,21 @@ public class StoreSettingsConfiguration : IEntityTypeConfiguration<StoreSettings
         builder.Property(s => s.SheinMaxDays)
             .HasColumnName("shein_max_days")
             .IsRequired();
+
+        // Desactivada hasta que la tienda defina sus reglas en el panel
+        builder.Property(s => s.LoyaltyEnabled)
+            .HasColumnName("loyalty_enabled");
+
+        builder.Property(s => s.LoyaltyStampsRequired)
+            .HasColumnName("loyalty_stamps_required")
+            .HasDefaultValue(10);
+
+        builder.Property(s => s.LoyaltyMinPurchase)
+            .HasColumnName("loyalty_min_purchase")
+            .HasColumnType("decimal(10,2)");
+
+        builder.Property(s => s.LoyaltyRewardPercentage)
+            .HasColumnName("loyalty_reward_percentage")
+            .HasDefaultValue(20);
     }
 }

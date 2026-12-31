@@ -65,7 +65,26 @@ pg_dump -U postgres -d hillystoredb -Fc -f respaldo.dump
 psql -U postgres -d hillystoredb -v ON_ERROR_STOP=1 -f scripts/baseline-existing-database.sql
 ```
 
-### 6. Pruebas
+### 6. Ventas, inventario y fidelidad
+Todas las rutas van bajo `/api/admin` y exigen sesión. El detalle de cada una está en Swagger.
+
+| Ruta | Para qué |
+|---|---|
+| `POST /sales`, `GET /sales`, `GET /sales/{id}` | Registrar y consultar ventas |
+| `POST /sales/{id}/payments`, `POST /sales/{id}/payments/{paymentId}/void` | Abonar y anular un abono |
+| `POST /sales/{id}/cancel` | Anular la venta: devuelve existencias y sellos |
+| `GET /receivables` | Quién debe, cuánto y desde cuándo |
+| `PUT /products/{id}/stock`, `POST /products/{id}/stock/entries`, `POST /products/{id}/stock/exits`, `GET /products/{id}/stock/movements` | Contar, registrar entradas y salidas con su motivo y ver el historial |
+| `PUT /products/{id}/offer`, `DELETE /products/{id}/offer` | Poner y quitar una oferta |
+| `/customers`, `/loyalty/settings` | Clientes y reglas de la tarjeta |
+
+* **Existencias:** `quantity = null` significa "sin contar"; la prenda se comporta como antes y se puede vender sin descontar nada. Editar la prenda nunca cambia las existencias.
+* **Entradas** (`reason`): `Compra`, `DevolucionCliente`, `Encontrada` u `Otro`. **Salidas:** `Danada`, `Perdida`, `UsoPropio`, `Regalo`, `DevolucionProveedor` u `Otro`. `Otro` exige una nota. Anular una venta ya devuelve sus prendas: no registres además una `DevolucionCliente`.
+* **Ofertas:** en la API pública `price` es lo que se cobra hoy y `originalPrice` el precio normal. En el panel `price` es siempre el normal. Las fechas son días completos en hora de la tienda (UTC-4).
+* **Fidelidad:** desactivada hasta configurarla en `PUT /loyalty/settings`. Cada venta pagada por completo da un sello, incluidas las de Shein. La recompensa no se combina con otro descuento sobre el total, pero sí con descuentos por prenda.
+* **Reintentos:** envía el mismo `requestId` al repetir una venta o un abono y no se duplicará. Un `409` indica que otra petición cambió los datos.
+
+### 7. Pruebas
 ```bash
 dotnet test
 ```
@@ -75,6 +94,6 @@ TEST_POSTGRES="Host=localhost;Port=5432;Username=postgres;Password=<password>" d
 ```
 GitHub Actions ejecuta todas las pruebas, busca paquetes vulnerables y arranca los contenedores de Docker en cada push a `main` y en cada pull request.
 
-### 7. Estado del servicio
+### 8. Estado del servicio
 * `GET /health/live`: el proceso responde.
 * `GET /health/ready`: la base de datos responde y no tiene migraciones pendientes; si no, devuelve 503.

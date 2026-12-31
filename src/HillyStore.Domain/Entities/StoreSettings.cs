@@ -14,4 +14,8 @@ public class StoreSettings : BaseEntity
     public int DepositPercentage { get; set; } = 50;
     public int SheinMinDays { get; set; } = 15;
     public int SheinMaxDays { get; set; } = 20;
+    public bool LoyaltyEnabled { get; set; }
+    public int LoyaltyStampsRequired { get; set; } = 10;
+    public decimal LoyaltyMinPurchase { get; set; }
+    public int LoyaltyRewardPercentage { get; set; } = 20;
 }

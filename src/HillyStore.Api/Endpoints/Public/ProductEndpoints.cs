@@ -1,8 +1,10 @@
+using HillyStore.Application.Catalog;
+using HillyStore.Application.Common;
 using HillyStore.Application.Common.Exceptions;
 using HillyStore.Application.Common.Interfaces;
 using HillyStore.Application.Common.Models;
 using HillyStore.Application.DTOs;
-using HillyStore.Domain.Enums;
+using HillyStore.Domain.Entities;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -41,16 +43,15 @@ public static class ProductEndpoints
             .Include(p => p.Category)
             .Include(p => p.Sizes)
             .Include(p => p.Images)
+            .AsSplitQuery()
             .Where(p => p.Category.IsActive);
 
         // En endpoints públicos solo mostrar disponibles por defecto
-        if (filters.IsAvailable.HasValue)
+        query = query.Where(filters.IsAvailable == false ? ProductFilters.NotSellable : ProductFilters.Sellable);
+
+        if (filters.OnOffer == true)
         {
-            query = query.Where(p => p.IsAvailable == filters.IsAvailable.Value);
-        }
-        else
-        {
-            query = query.Where(p => p.IsAvailable);
+            query = query.Where(ProductFilters.OnOffer(StoreClock.Today));
         }
 
         // Filtro por público objetivo (Mujeres / Hombres)
@@ -94,27 +95,19 @@ public static class ProductEndpoints
         var products = await query
             .OrderByDescending(p => p.IsFeatured)
             .ThenByDescending(p => p.CreatedAt)
+            .ThenByDescending(p => p.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(p => new ProductListItemDto(
-                p.Id,
-                p.Name,
-                p.Slug,
-                p.Price,
-                p.Audience,
-                p.IsAvailable,
-                p.IsFeatured,
-                p.CategoryId,
-                p.Category.Name,
-                p.Category.Slug,
-                p.Category.UsesSizes,
-                p.Images.OrderByDescending(i => i.IsPrimary).ThenBy(i => i.SortOrder).Select(i => i.Url).FirstOrDefault(),
-                p.Sizes.Where(s => s.InStock).Select(s => s.Label).ToList()
-            ))
             .ToListAsync(cancellationToken);
 
-        var response = new PaginatedResponse<ProductListItemDto>(products, totalCount, page, pageSize);
+        var response = new PaginatedResponse<ProductListItemDto>(ToListItems(products), totalCount, page, pageSize);
         return TypedResults.Ok(response);
+    }
+
+    private static List<ProductListItemDto> ToListItems(List<Product> products)
+    {
+        var today = StoreClock.Today;
+        return products.Select(p => ProductMapper.ToListItem(p, today)).ToList();
     }
 
     private static async Task<IResult> GetFeaturedProducts(
@@ -123,30 +116,18 @@ public static class ProductEndpoints
     {
         var products = await context.Products
             .AsNoTracking()
-            .Where(p => p.IsFeatured && p.IsAvailable && p.Category.IsActive)
+            .AsSplitQuery()
+            .Where(ProductFilters.Sellable)
+            .Where(p => p.IsFeatured && p.Category.IsActive)
             .Include(p => p.Category)
             .Include(p => p.Sizes)
             .Include(p => p.Images)
             .OrderByDescending(p => p.UpdatedAt)
+            .ThenByDescending(p => p.Id)
             .Take(8)
-            .Select(p => new ProductListItemDto(
-                p.Id,
-                p.Name,
-                p.Slug,
-                p.Price,
-                p.Audience,
-                p.IsAvailable,
-                p.IsFeatured,
-                p.CategoryId,
-                p.Category.Name,
-                p.Category.Slug,
-                p.Category.UsesSizes,
-                p.Images.OrderByDescending(i => i.IsPrimary).ThenBy(i => i.SortOrder).Select(i => i.Url).FirstOrDefault(),
-                p.Sizes.Where(s => s.InStock).Select(s => s.Label).ToList()
-            ))
             .ToListAsync(cancellationToken);
 
-        return TypedResults.Ok(products);
+        return TypedResults.Ok(ToListItems(products));
     }
 
     private static async Task<IResult> GetProductBySlug(
@@ -166,25 +147,6 @@ public static class ProductEndpoints
             throw new NotFoundException("Prenda", slug);
         }
 
-        var dto = new ProductDetailDto(
-            product.Id,
-            product.Name,
-            product.Slug,
-            product.Description,
-            product.Price,
-            product.Audience,
-            product.IsAvailable,
-            product.IsFeatured,
-            product.CategoryId,
-            product.Category.Name,
-            product.Category.Slug,
-            product.Category.UsesSizes,
-            product.Sizes.Select(s => new ProductSizeDto(s.Id, s.Label, s.InStock)).ToList(),
-            product.Images.OrderBy(i => i.SortOrder).Select(i => new ProductImageDto(i.Id, i.Url, i.SortOrder, i.IsPrimary)).ToList(),
-            product.CreatedAt,
-            product.UpdatedAt
-        );
-
-        return TypedResults.Ok(dto);
+        return TypedResults.Ok(ProductMapper.ToDetail(product, StoreClock.Today));
     }
 }

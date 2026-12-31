@@ -36,6 +36,22 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
             .HasColumnType("decimal(10,2)")
             .IsRequired();
 
+        builder.Property(p => p.Cost)
+            .HasColumnName("cost")
+            .HasColumnType("decimal(10,2)");
+
+        builder.Property(p => p.OfferPrice)
+            .HasColumnName("offer_price")
+            .HasColumnType("decimal(10,2)");
+
+        builder.Property(p => p.OfferStartsOn).HasColumnName("offer_starts_on");
+        builder.Property(p => p.OfferEndsOn).HasColumnName("offer_ends_on");
+
+        // Token de concurrencia: dos ventas a la vez no pueden llevarse la misma unidad
+        builder.Property(p => p.Quantity)
+            .HasColumnName("quantity")
+            .IsConcurrencyToken();
+
         builder.Property(p => p.Audience)
             .HasColumnName("audience")
             .HasMaxLength(20)

@@ -24,6 +24,10 @@ public class ProductSizeConfiguration : IEntityTypeConfiguration<ProductSize>
             .HasColumnName("in_stock")
             .IsRequired();
 
+        builder.Property(s => s.Quantity)
+            .HasColumnName("quantity")
+            .IsConcurrencyToken();
+
         builder.HasOne(s => s.Product)
             .WithMany(p => p.Sizes)
             .HasForeignKey(s => s.ProductId)

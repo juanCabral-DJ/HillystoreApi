@@ -12,6 +12,10 @@ public interface IAppDbContext
     DbSet<StoreSettings> StoreSettings { get; }
     DbSet<Faq> Faqs { get; }
     DbSet<AdminUser> AdminUsers { get; }
+    DbSet<Customer> Customers { get; }
+    DbSet<Sale> Sales { get; }
+    DbSet<SalePayment> SalePayments { get; }
+    DbSet<StockMovement> StockMovements { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

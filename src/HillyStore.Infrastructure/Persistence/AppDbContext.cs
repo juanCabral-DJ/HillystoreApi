@@ -13,6 +13,10 @@ public class AppDbContext : DbContext, IAppDbContext
     public DbSet<StoreSettings> StoreSettings => Set<StoreSettings>();
     public DbSet<Faq> Faqs => Set<Faq>();
     public DbSet<AdminUser> AdminUsers => Set<AdminUser>();
+    public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<Sale> Sales => Set<Sale>();
+    public DbSet<SalePayment> SalePayments => Set<SalePayment>();
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
 
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 

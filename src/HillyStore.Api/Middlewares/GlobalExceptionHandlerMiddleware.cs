@@ -62,6 +62,13 @@ public class GlobalExceptionHandlerMiddleware
                 "La solicitud no es válida. Revisa el formato y los valores enviados.",
                 null
             ),
+            // Otra petición cambió las mismas existencias, abonos o sellos
+            DbUpdateConcurrencyException => (
+                HttpStatusCode.Conflict,
+                "CONFLICT",
+                "Los datos cambiaron mientras guardabas. Actualiza la página e inténtalo de nuevo.",
+                null
+            ),
             // 23505: valor único repetido · 23503: referencia inexistente o en uso
             DbUpdateException { InnerException: DbException { SqlState: "23505" or "23503" } } => (
                 HttpStatusCode.Conflict,

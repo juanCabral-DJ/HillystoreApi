@@ -17,6 +17,8 @@ public class CreateProductRequestValidator : AbstractValidator<CreateProductRequ
             .GreaterThan(0).WithMessage("El precio en RD$ debe ser mayor a 0.")
             .LessThanOrEqualTo(MaxPrice).WithMessage("El precio en RD$ no puede superar 99,999,999.99.");
 
+        RuleFor(x => x.Cost).ValidCost();
+
         RuleFor(x => x.Slug)
             .MaximumLength(180).WithMessage("El slug no puede exceder 180 caracteres.");
 

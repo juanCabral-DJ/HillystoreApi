@@ -204,6 +204,9 @@ publicApi.MapGroup("/auth").WithTags("Autenticación (Login)").MapAuthEndpoints(
 var adminApi = publicApi.MapGroup("/admin").RequireAuthorization();
 
 adminApi.MapAdminProductEndpoints();
+adminApi.MapAdminStockEndpoints();
+adminApi.MapAdminSaleEndpoints();
+adminApi.MapAdminCustomerEndpoints();
 adminApi.MapAdminCategoryEndpoints();
 adminApi.MapAdminSettingsEndpoints();
 adminApi.MapAdminFaqEndpoints();

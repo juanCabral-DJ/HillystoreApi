@@ -1,4 +1,6 @@
 using FluentValidation;
+using HillyStore.Application.Catalog;
+using HillyStore.Application.Common;
 using HillyStore.Application.Common.Exceptions;
 using HillyStore.Application.Common.Interfaces;
 using HillyStore.Application.Common.Models;
@@ -69,7 +71,7 @@ public static class AdminProductEndpoints
             .Include(p => p.Category)
             .Include(p => p.Sizes)
             .Include(p => p.Images)
-            .AsQueryable();
+            .AsSplitQuery();
 
         if (filters.IsAvailable.HasValue)
         {
@@ -86,6 +88,19 @@ public static class AdminProductEndpoints
             query = query.Where(p => p.CategoryId == filters.CategoryId.Value);
         }
 
+        if (filters.OnOffer == true)
+        {
+            query = query.Where(ProductFilters.OnOffer(StoreClock.Today));
+        }
+
+        query = filters.Stock switch
+        {
+            StockFilter.SinContar => query.Where(ProductFilters.Uncounted),
+            StockFilter.Bajo => query.Where(ProductFilters.LowStock),
+            StockFilter.Agotado => query.Where(ProductFilters.SoldOut),
+            _ => query
+        };
+
         if (!string.IsNullOrWhiteSpace(filters.Search))
         {
             var search = filters.Search.Trim().ToLower();
@@ -97,31 +112,16 @@ public static class AdminProductEndpoints
         var page = Math.Clamp(filters.Page, 1, ProductFilterParams.MaxPage);
         var pageSize = Math.Clamp(filters.PageSize, 1, ProductFilterParams.MaxPageSize);
 
-        var items = await query
+        var products = await query
             .OrderByDescending(p => p.CreatedAt)
+            .ThenByDescending(p => p.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(p => new ProductDetailDto(
-                p.Id,
-                p.Name,
-                p.Slug,
-                p.Description,
-                p.Price,
-                p.Audience,
-                p.IsAvailable,
-                p.IsFeatured,
-                p.CategoryId,
-                p.Category.Name,
-                p.Category.Slug,
-                p.Category.UsesSizes,
-                p.Sizes.Select(s => new ProductSizeDto(s.Id, s.Label, s.InStock)).ToList(),
-                p.Images.OrderBy(i => i.SortOrder).Select(i => new ProductImageDto(i.Id, i.Url, i.SortOrder, i.IsPrimary)).ToList(),
-                p.CreatedAt,
-                p.UpdatedAt
-            ))
             .ToListAsync(cancellationToken);
+        var today = StoreClock.Today;
+        var items = products.Select(p => ProductMapper.ToAdmin(p, today)).ToList();
 
-        return TypedResults.Ok(new PaginatedResponse<ProductDetailDto>(items, totalCount, page, pageSize));
+        return TypedResults.Ok(new PaginatedResponse<AdminProductDto>(items, totalCount, page, pageSize));
     }
 
     private static async Task<IResult> GetAdminProductById(
@@ -129,38 +129,8 @@ public static class AdminProductEndpoints
         [FromServices] IAppDbContext context,
         CancellationToken cancellationToken)
     {
-        var product = await context.Products
-            .AsNoTracking()
-            .Include(p => p.Category)
-            .Include(p => p.Sizes)
-            .Include(p => p.Images)
-            .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
-
-        if (product == null)
-        {
-            throw new NotFoundException("Prenda", id);
-        }
-
-        var dto = new ProductDetailDto(
-            product.Id,
-            product.Name,
-            product.Slug,
-            product.Description,
-            product.Price,
-            product.Audience,
-            product.IsAvailable,
-            product.IsFeatured,
-            product.CategoryId,
-            product.Category.Name,
-            product.Category.Slug,
-            product.Category.UsesSizes,
-            product.Sizes.Select(s => new ProductSizeDto(s.Id, s.Label, s.InStock)).ToList(),
-            product.Images.OrderBy(i => i.SortOrder).Select(i => new ProductImageDto(i.Id, i.Url, i.SortOrder, i.IsPrimary)).ToList(),
-            product.CreatedAt,
-            product.UpdatedAt
-        );
-
-        return TypedResults.Ok(dto);
+        var product = await LoadProductAsync(context, id, cancellationToken);
+        return TypedResults.Ok(ProductMapper.ToAdmin(product, StoreClock.Today));
     }
 
     private static async Task<IResult> CreateProduct(
@@ -191,6 +161,7 @@ public static class AdminProductEndpoints
             Slug = slug,
             Description = request.Description?.Trim(),
             Price = request.Price,
+            Cost = request.Cost,
             Audience = request.Audience,
             IsAvailable = request.IsAvailable,
             IsFeatured = request.IsFeatured,
@@ -213,33 +184,9 @@ public static class AdminProductEndpoints
         context.Products.Add(product);
         await context.SaveChangesAsync(cancellationToken);
 
-        var createdDto = await context.Products
-            .AsNoTracking()
-            .Include(p => p.Category)
-            .Include(p => p.Sizes)
-            .Include(p => p.Images)
-            .Where(p => p.Id == product.Id)
-            .Select(p => new ProductDetailDto(
-                p.Id,
-                p.Name,
-                p.Slug,
-                p.Description,
-                p.Price,
-                p.Audience,
-                p.IsAvailable,
-                p.IsFeatured,
-                p.CategoryId,
-                p.Category.Name,
-                p.Category.Slug,
-                p.Category.UsesSizes,
-                p.Sizes.Select(s => new ProductSizeDto(s.Id, s.Label, s.InStock)).ToList(),
-                p.Images.OrderBy(i => i.SortOrder).Select(i => new ProductImageDto(i.Id, i.Url, i.SortOrder, i.IsPrimary)).ToList(),
-                p.CreatedAt,
-                p.UpdatedAt
-            ))
-            .FirstAsync(cancellationToken);
+        var saved = await LoadProductAsync(context, product.Id, cancellationToken);
 
-        return TypedResults.Created($"/api/admin/products/{product.Id}", createdDto);
+        return TypedResults.Created($"/api/admin/products/{product.Id}", ProductMapper.ToAdmin(saved, StoreClock.Today));
     }
 
     private static async Task<IResult> UpdateProduct(
@@ -251,7 +198,7 @@ public static class AdminProductEndpoints
     {
         var validation = await validator.ValidateAsync(new CreateProductRequest(
             request.Name, request.Slug, request.Description, request.Price, request.Audience,
-            request.CategoryId, request.IsAvailable, request.IsFeatured, request.Sizes
+            request.CategoryId, request.IsAvailable, request.IsFeatured, request.Sizes, request.Cost
         ), cancellationToken);
 
         if (!validation.IsValid)
@@ -282,56 +229,32 @@ public static class AdminProductEndpoints
             product.Slug = slug;
         }
         product.Description = request.Description?.Trim();
+        if (product.OfferEndsOn < StoreClock.Today)
+        {
+            // Una oferta vencida no debe impedir cambiar el precio
+            (product.OfferPrice, product.OfferStartsOn, product.OfferEndsOn) = (null, null, null);
+        }
+
+        if (product.OfferPrice >= request.Price)
+        {
+            throw new ValidationException("price", $"El precio debe ser mayor que el de la oferta (RD${product.OfferPrice:N2}). Quita o cambia la oferta primero.");
+        }
+
         product.Price = request.Price;
+        product.Cost = request.Cost ?? product.Cost;
         product.Audience = request.Audience;
         product.CategoryId = request.CategoryId;
         product.IsAvailable = request.IsAvailable;
         product.IsFeatured = request.IsFeatured;
         product.UpdatedAt = DateTime.UtcNow;
 
-        // Actualizar tallas
-        product.Sizes.Clear();
-        if (request.Sizes != null && request.Sizes.Count > 0)
-        {
-            foreach (var size in request.Sizes)
-            {
-                product.Sizes.Add(new ProductSize
-                {
-                    Label = size.Label.Trim().ToUpperInvariant(),
-                    InStock = size.InStock
-                });
-            }
-        }
+        SyncSizes(product, request.Sizes ?? []);
 
         await context.SaveChangesAsync(cancellationToken);
 
-        var updatedDto = await context.Products
-            .AsNoTracking()
-            .Include(p => p.Category)
-            .Include(p => p.Sizes)
-            .Include(p => p.Images)
-            .Where(p => p.Id == product.Id)
-            .Select(p => new ProductDetailDto(
-                p.Id,
-                p.Name,
-                p.Slug,
-                p.Description,
-                p.Price,
-                p.Audience,
-                p.IsAvailable,
-                p.IsFeatured,
-                p.CategoryId,
-                p.Category.Name,
-                p.Category.Slug,
-                p.Category.UsesSizes,
-                p.Sizes.Select(s => new ProductSizeDto(s.Id, s.Label, s.InStock)).ToList(),
-                p.Images.OrderBy(i => i.SortOrder).Select(i => new ProductImageDto(i.Id, i.Url, i.SortOrder, i.IsPrimary)).ToList(),
-                p.CreatedAt,
-                p.UpdatedAt
-            ))
-            .FirstAsync(cancellationToken);
+        var saved = await LoadProductAsync(context, product.Id, cancellationToken);
 
-        return TypedResults.Ok(updatedDto);
+        return TypedResults.Ok(ProductMapper.ToAdmin(saved, StoreClock.Today));
     }
 
     private static async Task<IResult> UpdateAvailability(
@@ -486,6 +409,48 @@ public static class AdminProductEndpoints
 
         await context.SaveChangesAsync(cancellationToken);
         return TypedResults.Ok(new { message = "Imagen establecida como principal." });
+    }
+
+    private static async Task<Product> LoadProductAsync(IAppDbContext context, int id, CancellationToken cancellationToken) =>
+        await context.Products
+            .AsNoTracking()
+            .Include(p => p.Category)
+            .Include(p => p.Sizes)
+            .Include(p => p.Images)
+            .FirstOrDefaultAsync(p => p.Id == id, cancellationToken)
+        ?? throw new NotFoundException("Prenda", id);
+
+    /// <summary>Ajusta las tallas sin tocar las existencias, que solo cambian desde el inventario.</summary>
+    private static void SyncSizes(Product product, List<UpsertProductSizeInput> requested)
+    {
+        var labels = requested.Select(s => StockLedger.NormalizeLabel(s.Label)!).ToHashSet();
+        foreach (var removed in product.Sizes.Where(s => !labels.Contains(s.Label)).ToList())
+        {
+            if (removed.Quantity > 0)
+            {
+                throw new ValidationException("sizes", $"Quedan {removed.Quantity} unidades de la talla {removed.Label}. Ajusta sus existencias a 0 antes de quitarla.");
+            }
+
+            product.Sizes.Remove(removed);
+        }
+
+        if (requested.Count > 0 && product.Quantity > 0)
+        {
+            throw new ValidationException("sizes", $"La prenda tiene {product.Quantity} unidades sin talla. Ajusta sus existencias a 0 antes de añadir tallas.");
+        }
+
+        foreach (var input in requested)
+        {
+            var label = StockLedger.NormalizeLabel(input.Label)!;
+            var size = product.Sizes.FirstOrDefault(s => s.Label == label);
+            if (size is null)
+            {
+                size = new ProductSize { Label = label };
+                product.Sizes.Add(size);
+            }
+
+            size.InStock = size.Quantity is { } quantity ? quantity > 0 : input.InStock;
+        }
     }
 
     private static async Task EnsureCategoryExistsAsync(IAppDbContext context, int categoryId, CancellationToken cancellationToken)

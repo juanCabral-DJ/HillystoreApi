@@ -1,0 +1,123 @@
+using HillyStore.Application.Common.Models;
+using HillyStore.Domain.Enums;
+
+namespace HillyStore.Application.DTOs;
+
+/// <param name="ProductId">Obligatorio en 'Inventario'. El precio lo pone el sistema, con la oferta vigente.</param>
+/// <param name="Description">Obligatoria en 'Shein', igual que UnitPrice.</param>
+/// <param name="DiscountPercentage">Descuento de la línea. Usa este o DiscountAmount, no ambos.</param>
+public record SaleItemInput(
+    SaleItemKind Kind,
+    int? ProductId,
+    string? Size,
+    string? Description,
+    decimal? UnitPrice,
+    decimal? UnitCost,
+    int Quantity,
+    decimal? DiscountPercentage,
+    decimal? DiscountAmount
+);
+
+public record AddPaymentRequest(decimal Amount, PaymentMethod Method, DateTimeOffset? PaidAt, Guid? RequestId);
+
+/// <param name="Customer">Cliente nuevo; si el teléfono ya existe se usa el registrado.</param>
+/// <param name="RedeemReward">Canjea la tarjeta de fidelidad. No se combina con otro descuento sobre el total.</param>
+/// <param name="RequestId">Opcional: repetir la petición con el mismo valor no crea otra venta.</param>
+public record CreateSaleRequest(
+    int? CustomerId,
+    UpsertCustomerRequest? Customer,
+    List<SaleItemInput> Items,
+    decimal? DiscountPercentage,
+    decimal? DiscountAmount,
+    bool RedeemReward,
+    AddPaymentRequest? Payment,
+    DateTimeOffset? SoldAt,
+    string? Notes,
+    Guid? RequestId
+);
+
+/// <param name="RefundPayments">Obligatorio si hay abonos: true si se devolvió el dinero, false si la tienda lo conserva.</param>
+public record CancelSaleRequest(string Reason, bool? RefundPayments);
+
+public record VoidPaymentRequest(string Reason);
+
+public record SaleItemDto(
+    int Id,
+    SaleItemKind Kind,
+    int? ProductId,
+    string Description,
+    string? Size,
+    int Quantity,
+    decimal RegularPrice,
+    decimal UnitPrice,
+    decimal? UnitCost,
+    decimal DiscountAmount,
+    decimal Total
+);
+
+public record SalePaymentDto(
+    int Id,
+    decimal Amount,
+    PaymentMethod Method,
+    DateTime PaidAt,
+    DateTime? VoidedAt,
+    string? VoidReason
+);
+
+public record SaleDto(
+    int Id,
+    SaleStatus Status,
+    int? CustomerId,
+    string? CustomerName,
+    string? CustomerPhone,
+    DateTime SoldAt,
+    decimal Subtotal,
+    decimal DiscountAmount,
+    decimal Total,
+    decimal PaidAmount,
+    decimal Balance,
+    decimal RefundedAmount,
+    int StampsEarned,
+    int StampsSpent,
+    string? Notes,
+    DateTime? CancelledAt,
+    string? CancelReason,
+    IReadOnlyList<SaleItemDto> Items,
+    IReadOnlyList<SalePaymentDto> Payments
+);
+
+public record SaleListItemDto(
+    int Id,
+    SaleStatus Status,
+    int? CustomerId,
+    string? CustomerName,
+    DateTime SoldAt,
+    int ItemCount,
+    decimal Total,
+    decimal PaidAmount,
+    decimal Balance
+);
+
+/// <param name="From">Primer día, en hora de la tienda.</param>
+/// <param name="To">Último día, incluido.</param>
+/// <param name="Search">Nombre o teléfono del cliente, o número de venta.</param>
+public record SaleFilterParams(
+    DateOnly? From = null,
+    DateOnly? To = null,
+    SaleStatus? Status = null,
+    int? CustomerId = null,
+    string? Search = null,
+    int Page = 1,
+    int PageSize = 20
+);
+
+public record ReceivableDto(
+    int CustomerId,
+    string CustomerName,
+    string? CustomerPhone,
+    int SaleCount,
+    decimal Balance,
+    DateTime OldestSaleAt
+);
+
+public record ReceivablesDto(decimal TotalBalance, PaginatedResponse<ReceivableDto> Customers);

@@ -15,6 +15,8 @@ public record ProductImageDto(
     bool IsPrimary
 );
 
+/// <param name="Price">Precio que se cobra hoy, con la oferta aplicada si hay una vigente.</param>
+/// <param name="OriginalPrice">Precio normal, para mostrarlo tachado; null si no hay oferta vigente.</param>
 public record ProductListItemDto(
     int Id,
     string Name,
@@ -28,7 +30,9 @@ public record ProductListItemDto(
     string CategorySlug,
     bool UsesSizes,
     string? PrimaryImageUrl,
-    IReadOnlyList<string> AvailableSizes
+    IReadOnlyList<string> AvailableSizes,
+    decimal? OriginalPrice,
+    DateOnly? OfferEndsOn
 );
 
 public record ProductDetailDto(
@@ -47,7 +51,36 @@ public record ProductDetailDto(
     IReadOnlyList<ProductSizeDto> Sizes,
     IReadOnlyList<ProductImageDto> Images,
     DateTime CreatedAt,
-    DateTime UpdatedAt
+    DateTime UpdatedAt,
+    decimal? OriginalPrice,
+    DateOnly? OfferEndsOn
+);
+
+public record AdminProductSizeDto(int Id, string Label, bool InStock, int? Quantity);
+
+/// <summary>Detalle para el panel: Price es el precio normal e incluye costo y existencias.</summary>
+/// <param name="Quantity">Existencias de una prenda sin tallas; null = sin contar.</param>
+public record AdminProductDto(
+    int Id,
+    string Name,
+    string Slug,
+    string? Description,
+    decimal Price,
+    Audience Audience,
+    bool IsAvailable,
+    bool IsFeatured,
+    int CategoryId,
+    string CategoryName,
+    string CategorySlug,
+    bool UsesSizes,
+    IReadOnlyList<AdminProductSizeDto> Sizes,
+    IReadOnlyList<ProductImageDto> Images,
+    DateTime CreatedAt,
+    DateTime UpdatedAt,
+    decimal? Cost,
+    int? Quantity,
+    bool IsSoldOut,
+    ProductOfferDto? Offer
 );
 
 public record UpsertProductSizeInput(
@@ -64,9 +97,11 @@ public record CreateProductRequest(
     int CategoryId,
     bool IsAvailable,
     bool IsFeatured,
-    List<UpsertProductSizeInput>? Sizes
+    List<UpsertProductSizeInput>? Sizes,
+    decimal? Cost = null
 );
 
+/// <param name="Cost">Si se omite, conserva el costo guardado.</param>
 public record UpdateProductRequest(
     string Name,
     string? Slug,
@@ -76,11 +111,20 @@ public record UpdateProductRequest(
     int CategoryId,
     bool IsAvailable,
     bool IsFeatured,
-    List<UpsertProductSizeInput>? Sizes
+    List<UpsertProductSizeInput>? Sizes,
+    decimal? Cost = null
 );
 
 public record UpdateProductAvailabilityRequest(bool IsAvailable);
 
+public enum StockFilter
+{
+    SinContar,
+    Bajo,
+    Agotado
+}
+
+/// <param name="Stock">Solo se usa en el panel.</param>
 public record ProductFilterParams(
     Audience? Audience = null,
     string? Category = null,
@@ -89,6 +133,8 @@ public record ProductFilterParams(
     string? Search = null,
     bool? IsAvailable = null,
     bool? IsFeatured = null,
+    bool? OnOffer = null,
+    StockFilter? Stock = null,
     int Page = 1,
     int PageSize = 12
 )
