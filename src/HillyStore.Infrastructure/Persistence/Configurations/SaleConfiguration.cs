@@ -26,6 +26,10 @@ public class SaleConfiguration : IEntityTypeConfiguration<Sale>
         builder.Property(s => s.CancelReason).HasColumnName("cancel_reason").HasMaxLength(250);
 
         // Tokens de concurrencia: ni abonos simultáneos por encima del total ni abonos a una venta que se está anulando
+        builder.Property(s => s.ReturnedAmount)
+            .HasColumnName("returned_amount")
+            .HasColumnType("decimal(12,2)")
+            .IsConcurrencyToken();
         builder.Property(s => s.PaidAmount)
             .HasColumnName("paid_amount")
             .HasColumnType("decimal(12,2)")

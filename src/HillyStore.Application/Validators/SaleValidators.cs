@@ -95,7 +95,11 @@ public class CreateSaleRequestValidator : AbstractValidator<CreateSaleRequest>
 
 public class CancelSaleRequestValidator : AbstractValidator<CancelSaleRequest>
 {
-    public CancelSaleRequestValidator() => RuleFor(x => x.Reason).ValidReason();
+    public CancelSaleRequestValidator()
+    {
+        RuleFor(x => x.Reason).ValidReason();
+        RuleFor(x => x.RefundMethod).IsInEnum().WithMessage("El método debe ser 'Efectivo' o 'Transferencia'.");
+    }
 }
 
 public class VoidPaymentRequestValidator : AbstractValidator<VoidPaymentRequest>

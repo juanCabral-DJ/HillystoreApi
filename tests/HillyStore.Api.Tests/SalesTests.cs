@@ -83,7 +83,7 @@ public sealed class SalesTests : IAsyncLifetime
     {
         var id = await _store.CreateProductAsync();
         var sale = await _store.SellAsync(new { items = new[] { Item(id) }, payment = Cash(100) });
-        await _store.PostAsync($"/api/admin/sales/{sale.GetProperty("id").GetInt32()}/cancel", new { reason = "Error", refundPayments = true });
+        await _store.PostAsync($"/api/admin/sales/{sale.GetProperty("id").GetInt32()}/cancel", new { reason = "Error", refundPayments = true, refundMethod = "Efectivo" });
 
         var product = await _store.GetAsync($"/api/admin/products/{id}");
         Assert.Equal(JsonValueKind.Null, product.GetProperty("quantity").ValueKind);
@@ -181,8 +181,8 @@ public sealed class SalesTests : IAsyncLifetime
         Assert.Equal(1, await StampsAsync());
 
         var undecided = await _store.Http.PostAsJsonAsync(url, new { reason = "Error" });
-        var cancelled = await _store.PostAsync(url, new { reason = "Error", refundPayments = true });
-        var repeated = await _store.Http.PostAsJsonAsync(url, new { reason = "Error", refundPayments = true });
+        var cancelled = await _store.PostAsync(url, new { reason = "Error", refundPayments = true, refundMethod = "Efectivo" });
+        var repeated = await _store.Http.PostAsJsonAsync(url, new { reason = "Error", refundPayments = true, refundMethod = "Efectivo" });
 
         Assert.Equal(HttpStatusCode.BadRequest, undecided.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, repeated.StatusCode);

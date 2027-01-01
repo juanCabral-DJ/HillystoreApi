@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using HillyStore.Application.Catalog;
 using HillyStore.Application.Common;
 using HillyStore.Application.Common.Text;
@@ -91,9 +90,14 @@ public static class AdminSaleEndpoints
         {
             SaleStatus.Anulada => query.Where(s => s.CancelledAt != null),
             SaleStatus.Pagada => query.Where(s => s.CancelledAt == null && s.PaidAmount >= s.Total),
-            SaleStatus.Pendiente => query.Where(HasBalance),
+            SaleStatus.Pendiente => query.Where(SaleExtensions.HasBalance),
             _ => query
         };
+
+        if (filters.MissingCost == true)
+        {
+            query = query.Where(s => s.CancelledAt == null && s.Items.Any(i => i.UnitCost == null && i.Quantity > i.RecoveredQuantity));
+        }
 
         if (!string.IsNullOrWhiteSpace(filters.Search))
         {
@@ -117,7 +121,7 @@ public static class AdminSaleEndpoints
                 s.CustomerId,
                 s.Customer != null ? s.Customer.Name : null,
                 s.SoldAt,
-                s.Items.Sum(i => i.Quantity),
+                s.Items.Sum(i => i.Quantity - i.ReturnedQuantity),
                 s.Total,
                 s.PaidAmount,
                 s.CancelledAt != null ? 0 : s.Total - s.PaidAmount))
@@ -130,7 +134,7 @@ public static class AdminSaleEndpoints
         [FromRoute] int id,
         [FromServices] IAppDbContext context,
         CancellationToken cancellationToken) =>
-        TypedResults.Ok(SaleMapper.ToDto(await LoadSaleAsync(context, id, cancellationToken)));
+        TypedResults.Ok(SaleMapper.ToDto(await context.LoadSaleAsync(id, cancellationToken)));
 
     private static async Task<IResult> CreateSale(
         [FromBody] CreateSaleRequest request,
@@ -142,7 +146,7 @@ public static class AdminSaleEndpoints
 
         // Reenvío de una venta ya guardada (doble toque o mala conexión)
         if (request.RequestId is { } requestId
-            && await SalesWithDetails(context).FirstOrDefaultAsync(s => s.RequestId == requestId, cancellationToken) is { } existing)
+            && await context.Sales.WithDetails().FirstOrDefaultAsync(s => s.RequestId == requestId, cancellationToken) is { } existing)
         {
             return TypedResults.Ok(SaleMapper.ToDto(existing));
         }
@@ -193,14 +197,14 @@ public static class AdminSaleEndpoints
         CancellationToken cancellationToken)
     {
         await validator.EnsureValidAsync(request, cancellationToken);
-        var sale = await LoadSaleAsync(context, id, cancellationToken);
+        var sale = await context.LoadSaleAsync(id, cancellationToken);
 
         if (request.RequestId is { } requestId && sale.Payments.Any(p => p.RequestId == requestId))
         {
             return TypedResults.Ok(SaleMapper.ToDto(sale));
         }
 
-        EnsureNotCancelled(sale);
+        sale.EnsureNotCancelled();
         RegisterPayment(sale, request, "amount");
         LoyaltyProgram.Settle(sale, await context.StoreSettings.AsNoTracking().FirstOrDefaultAsync(cancellationToken));
         await context.SaveChangesAsync(cancellationToken);
@@ -217,10 +221,10 @@ public static class AdminSaleEndpoints
         CancellationToken cancellationToken)
     {
         await validator.EnsureValidAsync(request, cancellationToken);
-        var sale = await LoadSaleAsync(context, id, cancellationToken);
+        var sale = await context.LoadSaleAsync(id, cancellationToken);
         var payment = sale.Payments.FirstOrDefault(p => p.Id == paymentId) ?? throw new NotFoundException("Abono", paymentId);
 
-        EnsureNotCancelled(sale);
+        sale.EnsureNotCancelled();
         if (payment.VoidedAt is not null)
         {
             throw new ValidationException("payment", "Este abono ya está anulado.");
@@ -229,6 +233,11 @@ public static class AdminSaleEndpoints
         if (sale.Customer is null)
         {
             throw new ValidationException("payment", "La venta no tiene cliente y quedaría con saldo pendiente. Anula la venta y regístrala de nuevo.");
+        }
+
+        if (payment.Amount > sale.PaidAmount)
+        {
+            throw new ValidationException("payment", "Parte de este abono ya se le devolvió al cliente, así que no se puede anular.");
         }
 
         payment.VoidedAt = DateTime.UtcNow;
@@ -248,19 +257,28 @@ public static class AdminSaleEndpoints
         CancellationToken cancellationToken)
     {
         await validator.EnsureValidAsync(request, cancellationToken);
-        var sale = await LoadSaleAsync(context, id, cancellationToken);
+        var sale = await context.LoadSaleAsync(id, cancellationToken);
 
-        EnsureNotCancelled(sale);
+        sale.EnsureNotCancelled();
         if (sale.PaidAmount > 0 && request.RefundPayments is null)
         {
             throw new ValidationException("refundPayments", "La venta tiene abonos: indica si se devolvió el dinero.");
         }
 
+        if (sale.PaidAmount > 0 && request.RefundPayments == true)
+        {
+            sale.Refund(sale.PaidAmount, request.RefundMethod);
+        }
+
         sale.CancelledAt = DateTime.UtcNow;
         sale.CancelReason = request.Reason.Trim();
-        sale.RefundedAmount = request.RefundPayments == true ? sale.PaidAmount : 0;
 
-        await ReturnStockAsync(context, sale, cancellationToken);
+        var products = await SaleRestock.LoadProductsAsync(context, sale.Items, cancellationToken);
+        foreach (var item in sale.Items.Where(i => i.KeptQuantity > 0))
+        {
+            SaleRestock.Return(context, products, sale, item, item.KeptQuantity, StockMovementType.Anulacion);
+        }
+
         LoyaltyProgram.Settle(sale, settings: null);
         if (sale.Customer is not null)
         {
@@ -276,7 +294,7 @@ public static class AdminSaleEndpoints
         [FromServices] IAppDbContext context,
         CancellationToken cancellationToken)
     {
-        var pending = context.Sales.AsNoTracking().Where(HasBalance);
+        var pending = context.Sales.AsNoTracking().Where(SaleExtensions.HasBalance);
         var totalBalance = await pending.SumAsync(s => s.Total - s.PaidAmount, cancellationToken);
         var totalCount = await pending.Select(s => s.CustomerId).Distinct().CountAsync(cancellationToken);
 
@@ -301,23 +319,6 @@ public static class AdminSaleEndpoints
         return TypedResults.Ok(new ReceivablesDto(
             totalBalance,
             new PaginatedResponse<ReceivableDto>(customers, totalCount, paging.SafePage, paging.SafePageSize)));
-    }
-
-    private static readonly Expression<Func<Sale, bool>> HasBalance = s => s.CancelledAt == null && s.PaidAmount < s.Total;
-
-    private static IQueryable<Sale> SalesWithDetails(IAppDbContext context) =>
-        context.Sales.Include(s => s.Customer).Include(s => s.Items).Include(s => s.Payments).AsSplitQuery();
-
-    private static async Task<Sale> LoadSaleAsync(IAppDbContext context, int id, CancellationToken cancellationToken) =>
-        await SalesWithDetails(context).FirstOrDefaultAsync(s => s.Id == id, cancellationToken)
-        ?? throw new NotFoundException("Venta", id);
-
-    private static void EnsureNotCancelled(Sale sale)
-    {
-        if (sale.CancelledAt is not null)
-        {
-            throw new ValidationException("sale", "Esta venta está anulada.");
-        }
     }
 
     private static async Task<Customer?> ResolveCustomerAsync(IAppDbContext context, CreateSaleRequest request, CancellationToken cancellationToken)
@@ -401,43 +402,6 @@ public static class AdminSaleEndpoints
             UnitCost = product.Cost,
             StockDeducted = available is not null
         };
-    }
-
-    private static async Task ReturnStockAsync(IAppDbContext context, Sale sale, CancellationToken cancellationToken)
-    {
-        var items = sale.Items.Where(i => i is { StockDeducted: true, ProductId: not null }).ToList();
-        var productIds = items.Select(i => i.ProductId!.Value).Distinct().ToList();
-        var products = await context.Products
-            .Include(p => p.Sizes)
-            .Where(p => productIds.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id, cancellationToken);
-
-        foreach (var item in items)
-        {
-            if (!products.TryGetValue(item.ProductId!.Value, out var product))
-            {
-                continue; // La prenda se borró del catálogo
-            }
-
-            ProductSize? size = null;
-            if (item.SizeLabel is not null)
-            {
-                size = product.Sizes.FirstOrDefault(s => s.Label == item.SizeLabel);
-                if (size is null)
-                {
-                    // La talla se quitó del catálogo después de venderla: vuelve con la prenda devuelta
-                    size = new ProductSize { Label = item.SizeLabel };
-                    product.Sizes.Add(size);
-                }
-            }
-            else if (product.Sizes.Count > 0)
-            {
-                continue; // La prenda pasó a usar tallas y no se sabe a cuál pertenece: se ajusta con un conteo
-            }
-
-            var current = StockLedger.QuantityOf(product, size) ?? 0;
-            StockLedger.Set(context, product, size, current + item.Quantity, StockMovementType.Anulacion, "items", sale);
-        }
     }
 
     private static decimal Discount(decimal amount, decimal? percentage, decimal? fixedAmount, string property)

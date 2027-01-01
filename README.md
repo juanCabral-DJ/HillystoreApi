@@ -84,7 +84,25 @@ Todas las rutas van bajo `/api/admin` y exigen sesión. El detalle de cada una e
 * **Fidelidad:** desactivada hasta configurarla en `PUT /loyalty/settings`. Cada venta pagada por completo da un sello, incluidas las de Shein. La recompensa no se combina con otro descuento sobre el total, pero sí con descuentos por prenda.
 * **Reintentos:** envía el mismo `requestId` al repetir una venta o un abono y no se duplicará. Un `409` indica que otra petición cambió los datos.
 
-### 7. Pruebas
+### 7. Gastos, devoluciones y salud financiera
+También bajo `/api/admin`:
+
+| Ruta | Para qué |
+|---|---|
+| `GET /finance/summary?from=&to=` | Ventas, cobros, gastos, ganancia, gráfico, deudas e inventario, con el período anterior |
+| `GET /finance/top-products`, `GET /finance/idle-products?days=60` | Lo más vendido y lo que no se mueve |
+| `/expenses`, `/recurring-expenses` | Gastos y gastos fijos mensuales |
+| `POST /sales/{id}/returns` | Devolver parte de una venta |
+| `PUT /sales/{id}/items/{itemId}/cost` | Completar el costo de una prenda ya vendida; `GET /sales?missingCost=true` lista las que faltan |
+
+* **Ganancia neta** = ventas − costo de lo vendido + abonos retenidos de ventas anuladas − gastos − mercancía perdida. La compra de mercancía no es un gasto: su costo se descuenta al venderla.
+* **Vendido y cobrado no coinciden:** la venta cuenta el día en que se hizo; cada abono y reembolso, el día en que ocurrió. Una devolución corrige la venta original, también si es de un mes anterior.
+* **Costos que faltan:** si `profitIsComplete` es `false`, la ganancia sale más alta de lo real y `missingCost` dice cuánto afecta.
+* **Devoluciones:** primero reducen la deuda; solo se devuelve dinero si el cliente pagó de más. Una prenda dañada (`isDamaged`) queda como pérdida. Para devolver toda la venta, anúlala.
+* **Encargos de Shein anulados:** su costo deja de contar. Si ya los habías pagado, regístralo como gasto.
+* **Gastos fijos:** se registran solos en su fecha (la API revisa cada hora) y recuperan los meses en que estuvo apagada. Pausarlos no genera los meses en pausa.
+
+### 8. Pruebas
 ```bash
 dotnet test
 ```
@@ -94,6 +112,6 @@ TEST_POSTGRES="Host=localhost;Port=5432;Username=postgres;Password=<password>" d
 ```
 GitHub Actions ejecuta todas las pruebas, busca paquetes vulnerables y arranca los contenedores de Docker en cada push a `main` y en cada pull request.
 
-### 8. Estado del servicio
+### 9. Estado del servicio
 * `GET /health/live`: el proceso responde.
 * `GET /health/ready`: la base de datos responde y no tiene migraciones pendientes; si no, devuelve 503.

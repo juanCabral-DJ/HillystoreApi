@@ -7,6 +7,8 @@ public static class StoreClock
 
     public static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow + Offset);
 
+    public static DateOnly DayOf(DateTime utc) => DateOnly.FromDateTime(utc + Offset);
+
     /// <summary>Instante UTC en que empieza ese día en la tienda.</summary>
     public static DateTime StartOfDayUtc(DateOnly day) =>
         new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), Offset).UtcDateTime;

@@ -4,6 +4,7 @@ using HillyStore.Api.Endpoints.Admin;
 using HillyStore.Api.Endpoints.Auth;
 using HillyStore.Api.Endpoints.Public;
 using HillyStore.Api.Middlewares;
+using HillyStore.Api.Workers;
 using HillyStore.Application;
 using HillyStore.Application.Common.Models;
 using HillyStore.Infrastructure;
@@ -137,6 +138,8 @@ builder.Services.AddRateLimiter(options =>
     };
 });
 
+builder.Services.AddHostedService<RecurringExpenseWorker>();
+
 var app = builder.Build();
 
 // 4. Sembrado de base de datos automático al iniciar
@@ -206,7 +209,10 @@ var adminApi = publicApi.MapGroup("/admin").RequireAuthorization();
 adminApi.MapAdminProductEndpoints();
 adminApi.MapAdminStockEndpoints();
 adminApi.MapAdminSaleEndpoints();
+adminApi.MapAdminSaleReturnEndpoints();
 adminApi.MapAdminCustomerEndpoints();
+adminApi.MapAdminExpenseEndpoints();
+adminApi.MapAdminFinanceEndpoints();
 adminApi.MapAdminCategoryEndpoints();
 adminApi.MapAdminSettingsEndpoints();
 adminApi.MapAdminFaqEndpoints();

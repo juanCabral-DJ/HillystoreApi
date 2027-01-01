@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using HillyStore.Api.Middlewares;
+using HillyStore.Application.Common;
 using HillyStore.Domain.Entities;
 using HillyStore.Domain.Enums;
 using HillyStore.Infrastructure.Persistence;
@@ -106,7 +107,7 @@ public sealed class PostgresTests : IAsyncLifetime
         Assert.Equal(1, (await store.GetAsync("/api/products?size=M")).GetProperty("totalCount").GetInt32());
         Assert.Equal(0, (await store.GetAsync("/api/products?size=S")).GetProperty("totalCount").GetInt32());
 
-        var cancelled = await store.PostAsync($"/api/admin/sales/{id}/cancel", new { reason = "Se arrepintió", refundPayments = true });
+        var cancelled = await store.PostAsync($"/api/admin/sales/{id}/cancel", new { reason = "Se arrepintió", refundPayments = true, refundMethod = "Transferencia" });
         Assert.Equal("Anulada", cancelled.GetProperty("status").GetString());
         Assert.Equal(2, await store.QuantityAsync(product, "S"));
 
@@ -120,7 +121,69 @@ public sealed class PostgresTests : IAsyncLifetime
         Assert.Equal("Blusa", kept.GetProperty("description").GetString());
     }
 
+    [PostgresFact]
+    public async Task Finance_WorksOnPostgres()
+    {
+        using var factory = new ApiFactory(connection: _connection);
+        var store = await StoreClient.CreateAsync(factory);
+        var product = await store.CreateProductAsync(price: 100, sizes: ["S"], cost: 40);
+        await store.CountAsync(product, ("S", 5));
+        var sale = await store.SellAsync(new { items = new[] { StoreClient.Item(product, "S", 3) }, payment = new { amount = 300, method = "Efectivo" } });
+        await store.PostAsync($"/api/admin/sales/{sale.GetProperty("id").GetInt32()}/returns", new
+        {
+            items = new[] { new { saleItemId = sale.GetProperty("items")[0].GetProperty("id").GetInt32(), quantity = 1 } }, reason = "Talla", refundMethod = "Efectivo"
+        });
+        await store.PostAsync("/api/admin/expenses", new { amount = 50, category = "Transporte", method = "Efectivo" });
+        var recurring = await store.PostAsync("/api/admin/recurring-expenses", new { amount = 10, category = "Alquiler", method = "Efectivo", dayOfMonth = 31, startsOn = StoreClock.Today.AddMonths(-2) });
+        await store.PutAsync($"/api/admin/recurring-expenses/{recurring.GetProperty("id").GetInt32()}", new { amount = 10, category = "Alquiler", method = "Efectivo", dayOfMonth = 15, isActive = true });
+
+        var summary = await store.GetAsync("/api/admin/finance/summary");
+        var current = summary.GetProperty("current");
+        Assert.Equal((200m, 200m, 80m), (current.GetProperty("sold").GetDecimal(), current.GetProperty("collected").GetDecimal(), current.GetProperty("costOfSales").GetDecimal()));
+        Assert.Equal(3 * 40, summary.GetProperty("inventory").GetProperty("value").GetDecimal());
+        Assert.Equal(2, (await store.GetAsync("/api/admin/finance/top-products"))[0].GetProperty("units").GetInt32());
+        Assert.Equal(0, (await store.GetAsync("/api/admin/finance/idle-products?days=1")).GetArrayLength());
+        Assert.Equal(0, (await store.GetAsync("/api/admin/sales?missingCost=true")).GetProperty("totalCount").GetInt32());
+        await store.GetAsync("/api/admin/expenses?category=Transporte");
+    }
+
     // --- Errores y extremos ---
+
+    [PostgresFact]
+    public async Task AddFinance_ConvertsRefundsOfSalesAlreadyCancelled()
+    {
+        await using var context = CreateContext();
+        await context.GetService<IMigrator>().MigrateAsync("AddSalesInventoryAndLoyalty");
+        await context.Database.ExecuteSqlRawAsync("""
+            INSERT INTO sales (sold_at, subtotal, discount_amount, total, paid_amount, refunded_amount, stamps_earned, stamps_spent, created_at, cancelled_at)
+            VALUES (now(), 100, 0, 100, 100, 100, 0, 0, now(), now()), (now(), 70, 0, 70, 70, 0, 0, 0, now(), now());
+            INSERT INTO sale_payments (sale_id, amount, method, paid_at, created_at) SELECT id, total, 'Transferencia', now(), now() FROM sales;
+            """);
+
+        await context.Database.MigrateAsync();
+
+        var sales = await context.Sales.Include(s => s.Refunds).OrderByDescending(s => s.Total).ToListAsync();
+        Assert.Equal((0m, 70m), (sales[0].PaidAmount, sales[1].PaidAmount));
+        var refund = Assert.Single(sales[0].Refunds);
+        Assert.Equal((100m, PaymentMethod.Transferencia), (refund.Amount, refund.Method));
+        Assert.Empty(sales[1].Refunds);
+    }
+
+    [PostgresFact]
+    public async Task ConcurrentReturns_NeverReturnMoreThanSold()
+    {
+        using var factory = new ApiFactory(connection: _connection);
+        var store = await StoreClient.CreateAsync(factory);
+        var product = await store.CreateProductAsync();
+        await store.CountAsync(product, (null, 2));
+        var sale = await store.SellAsync(new { items = new[] { StoreClient.Item(product, quantity: 2) }, payment = new { amount = 200, method = "Efectivo" } });
+        var body = new { items = new[] { new { saleItemId = sale.GetProperty("items")[0].GetProperty("id").GetInt32(), quantity = 1 } }, reason = "Talla", refundMethod = "Efectivo" };
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => store.Http.PostAsJsonAsync($"/api/admin/sales/{sale.GetProperty("id").GetInt32()}/returns", body)));
+
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
+        Assert.Equal(1, await store.QuantityAsync(product));
+    }
 
     [PostgresFact]
     public async Task ConcurrentSales_NeverSellTheLastUnitTwice()

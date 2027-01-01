@@ -24,6 +24,8 @@ public class SaleItemConfiguration : IEntityTypeConfiguration<SaleItem>
         builder.Property(i => i.DiscountAmount).HasColumnName("discount_amount").HasColumnType("decimal(12,2)");
         builder.Property(i => i.Total).HasColumnName("total").HasColumnType("decimal(12,2)");
         builder.Property(i => i.StockDeducted).HasColumnName("stock_deducted");
+        builder.Property(i => i.ReturnedQuantity).HasColumnName("returned_quantity").IsConcurrencyToken();
+        builder.Property(i => i.RecoveredQuantity).HasColumnName("recovered_quantity");
 
         builder.HasOne(i => i.Sale)
             .WithMany(s => s.Items)

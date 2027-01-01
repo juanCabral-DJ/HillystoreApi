@@ -13,8 +13,11 @@ public class Sale : BaseEntity
     public decimal Subtotal { get; set; }
     /// <summary>Descuento sobre el total, incluida la recompensa de fidelidad.</summary>
     public decimal DiscountAmount { get; set; }
+    /// <summary>Valor de las prendas devueltas.</summary>
+    public decimal ReturnedAmount { get; set; }
+    /// <summary>Subtotal − descuento − devoluciones.</summary>
     public decimal Total { get; set; }
-    /// <summary>Suma de los abonos no anulados.</summary>
+    /// <summary>Dinero que la tienda conserva: abonos no anulados menos reembolsos.</summary>
     public decimal PaidAmount { get; set; }
     public decimal RefundedAmount { get; set; }
     public int StampsEarned { get; set; }
@@ -27,6 +30,8 @@ public class Sale : BaseEntity
     public Customer? Customer { get; set; }
     public ICollection<SaleItem> Items { get; set; } = new List<SaleItem>();
     public ICollection<SalePayment> Payments { get; set; } = new List<SalePayment>();
+    public ICollection<SaleReturn> Returns { get; set; } = new List<SaleReturn>();
+    public ICollection<SaleRefund> Refunds { get; set; } = new List<SaleRefund>();
 
     public decimal Balance => CancelledAt is null ? Total - PaidAmount : 0;
 

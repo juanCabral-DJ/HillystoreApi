@@ -25,6 +25,8 @@ public static class DependencyInjection
                 options.UseNpgsql(connectionString, npgsql =>
                 {
                     npgsql.MigrationsAssembly(typeof(AppDbContext).Assembly.FullName);
+                    // Una consulta por colección: varias listas en un solo JOIN multiplican las filas
+                    npgsql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery);
                 });
             }
             else

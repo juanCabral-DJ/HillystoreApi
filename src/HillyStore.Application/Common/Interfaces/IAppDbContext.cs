@@ -16,6 +16,10 @@ public interface IAppDbContext
     DbSet<Sale> Sales { get; }
     DbSet<SalePayment> SalePayments { get; }
     DbSet<StockMovement> StockMovements { get; }
+    DbSet<SaleItem> SaleItems { get; }
+    DbSet<SaleRefund> SaleRefunds { get; }
+    DbSet<Expense> Expenses { get; }
+    DbSet<RecurringExpense> RecurringExpenses { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

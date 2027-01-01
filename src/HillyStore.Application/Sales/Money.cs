@@ -6,5 +6,7 @@ public static class Money
     public const decimal MaxTotal = 9_999_999_999.99m;   // columnas numeric(12,2)
 
     public static decimal Percentage(decimal amount, decimal percentage) =>
-        Math.Round(amount * percentage / 100, 2, MidpointRounding.AwayFromZero);
+        Round(amount * percentage / 100);
+
+    public static decimal Round(decimal amount) => Math.Round(amount, 2, MidpointRounding.AwayFromZero);
 }

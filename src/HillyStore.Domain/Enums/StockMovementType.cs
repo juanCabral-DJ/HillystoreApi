@@ -6,5 +6,6 @@ public enum StockMovementType
     Entrada,
     Salida,
     Venta,
+    Devolucion,
     Anulacion
 }

@@ -37,7 +37,20 @@ public record CreateSaleRequest(
 );
 
 /// <param name="RefundPayments">Obligatorio si hay abonos: true si se devolvió el dinero, false si la tienda lo conserva.</param>
-public record CancelSaleRequest(string Reason, bool? RefundPayments);
+/// <param name="RefundMethod">Obligatorio si se devolvió el dinero.</param>
+public record CancelSaleRequest(string Reason, bool? RefundPayments, PaymentMethod? RefundMethod);
+
+/// <param name="IsDamaged">True si no puede volver a venderse: queda registrada como pérdida.</param>
+public record SaleReturnItemInput(int SaleItemId, int Quantity, bool IsDamaged);
+
+/// <param name="RefundMethod">Obligatorio si hay que devolver dinero: primero se reduce lo que el cliente debe.</param>
+public record CreateSaleReturnRequest(List<SaleReturnItemInput> Items, string Reason, PaymentMethod? RefundMethod, Guid? RequestId);
+
+public record SaleReturnItemDto(int SaleItemId, int Quantity, decimal Amount, bool IsDamaged);
+
+public record SaleReturnDto(int Id, decimal Amount, string Reason, DateTime CreatedAt, IReadOnlyList<SaleReturnItemDto> Items);
+
+public record SaleRefundDto(int Id, decimal Amount, PaymentMethod Method, DateTime RefundedAt);
 
 public record VoidPaymentRequest(string Reason);
 
@@ -52,7 +65,8 @@ public record SaleItemDto(
     decimal UnitPrice,
     decimal? UnitCost,
     decimal DiscountAmount,
-    decimal Total
+    decimal Total,
+    int ReturnedQuantity
 );
 
 public record SalePaymentDto(
@@ -64,6 +78,8 @@ public record SalePaymentDto(
     string? VoidReason
 );
 
+/// <param name="Total">Subtotal − DiscountAmount − ReturnedAmount.</param>
+/// <param name="PaidAmount">Abonos menos reembolsos.</param>
 public record SaleDto(
     int Id,
     SaleStatus Status,
@@ -73,6 +89,7 @@ public record SaleDto(
     DateTime SoldAt,
     decimal Subtotal,
     decimal DiscountAmount,
+    decimal ReturnedAmount,
     decimal Total,
     decimal PaidAmount,
     decimal Balance,
@@ -83,7 +100,9 @@ public record SaleDto(
     DateTime? CancelledAt,
     string? CancelReason,
     IReadOnlyList<SaleItemDto> Items,
-    IReadOnlyList<SalePaymentDto> Payments
+    IReadOnlyList<SalePaymentDto> Payments,
+    IReadOnlyList<SaleReturnDto> Returns,
+    IReadOnlyList<SaleRefundDto> Refunds
 );
 
 public record SaleListItemDto(
@@ -101,12 +120,14 @@ public record SaleListItemDto(
 /// <param name="From">Primer día, en hora de la tienda.</param>
 /// <param name="To">Último día, incluido.</param>
 /// <param name="Search">Nombre o teléfono del cliente, o número de venta.</param>
+/// <param name="MissingCost">True: solo ventas con alguna prenda sin costo.</param>
 public record SaleFilterParams(
     DateOnly? From = null,
     DateOnly? To = null,
     SaleStatus? Status = null,
     int? CustomerId = null,
     string? Search = null,
+    bool? MissingCost = null,
     int Page = 1,
     int PageSize = 20
 );

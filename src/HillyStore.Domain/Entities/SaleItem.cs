@@ -21,6 +21,11 @@ public class SaleItem : BaseEntity
     public decimal Total { get; set; }
     /// <summary>False si la prenda no estaba contada: al anular no hay nada que devolver.</summary>
     public bool StockDeducted { get; set; }
+    public int ReturnedQuantity { get; set; }
+    /// <summary>Unidades devueltas cuyo costo ya no pesa en la venta. Las dañadas sin inventario no se recuperan.</summary>
+    public int RecoveredQuantity { get; set; }
+
+    public int KeptQuantity => Quantity - ReturnedQuantity;
 
     public Sale Sale { get; set; } = null!;
     public Product? Product { get; set; }
