@@ -29,4 +29,6 @@ public class SaleItem : BaseEntity
 
     public Sale Sale { get; set; } = null!;
     public Product? Product { get; set; }
+    /// <summary>Solo en encargos de Shein.</summary>
+    public SheinOrder? SheinOrder { get; set; }
 }

@@ -93,7 +93,8 @@ builder.Services.AddCors(options =>
         policy.WithOrigins(allowedOrigins)
             .AllowAnyHeader()
             .AllowAnyMethod()
-            .AllowCredentials();
+            .AllowCredentials()
+            .WithExposedHeaders("Content-Disposition"); // nombre del Excel al descargarlo
     });
 });
 
@@ -115,13 +116,19 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     trustedNetworks.ForEach(options.KnownNetworks.Add);
 });
 
-// Límite de intentos por IP en los endpoints de autenticación
+// Límites por IP: intentos de acceso y pedidos de la página
 const int authAttemptsPerMinute = 10;
+const int webOrdersPerWindow = 10;
+var webOrderWindow = TimeSpan.FromMinutes(10);
 builder.Services.AddRateLimiter(options =>
 {
     options.AddPolicy(AuthEndpoints.RateLimitPolicy, httpContext => RateLimitPartition.GetFixedWindowLimiter(
         httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = authAttemptsPerMinute, Window = TimeSpan.FromMinutes(1) }));
+
+    options.AddPolicy(WebOrderEndpoints.RateLimitPolicy, httpContext => RateLimitPartition.GetFixedWindowLimiter(
+        httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = webOrdersPerWindow, Window = webOrderWindow }));
 
     options.OnRejected = async (context, cancellationToken) =>
     {
@@ -133,12 +140,12 @@ builder.Services.AddRateLimiter(options =>
         }
 
         await response.WriteAsJsonAsync(
-            new ApiError(StatusCodes.Status429TooManyRequests, "TOO_MANY_REQUESTS", "Demasiados intentos. Espera un minuto e inténtalo de nuevo."),
+            new ApiError(StatusCodes.Status429TooManyRequests, "TOO_MANY_REQUESTS", "Demasiados intentos. Espera unos minutos e inténtalo de nuevo."),
             cancellationToken);
     };
 });
 
-builder.Services.AddHostedService<RecurringExpenseWorker>();
+builder.Services.AddHostedService<MaintenanceWorker>();
 
 var app = builder.Build();
 
@@ -201,6 +208,7 @@ publicApi.MapGroup("/products").WithTags("Prendas (Catálogo Público)").MapProd
 publicApi.MapGroup("/categories").WithTags("Categorías (Público)").MapCategoryEndpoints();
 publicApi.MapGroup("/settings").WithTags("Ajustes de Tienda (Público)").MapSettingsEndpoints();
 publicApi.MapGroup("/faqs").WithTags("Preguntas Frecuentes (Público)").MapFaqEndpoints();
+publicApi.MapGroup("/orders").WithTags("Pedidos (Público)").MapWebOrderEndpoints();
 publicApi.MapGroup("/auth").WithTags("Autenticación (Login)").MapAuthEndpoints();
 
 // 7. Registro de Minimal APIs Privadas (Panel Administrativo)
@@ -211,8 +219,12 @@ adminApi.MapAdminStockEndpoints();
 adminApi.MapAdminSaleEndpoints();
 adminApi.MapAdminSaleReturnEndpoints();
 adminApi.MapAdminCustomerEndpoints();
+adminApi.MapAdminWebOrderEndpoints();
+adminApi.MapAdminSheinEndpoints();
+adminApi.MapAdminCashEndpoints();
 adminApi.MapAdminExpenseEndpoints();
 adminApi.MapAdminFinanceEndpoints();
+adminApi.MapAdminExportEndpoints();
 adminApi.MapAdminCategoryEndpoints();
 adminApi.MapAdminSettingsEndpoints();
 adminApi.MapAdminFaqEndpoints();

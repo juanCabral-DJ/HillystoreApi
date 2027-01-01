@@ -16,11 +16,12 @@ public sealed class FinanceReport
     private const int DaysPerWeek = 7;
 
     private List<Sale> _sales = [];
-    private List<Sale> _cancelledWithDeposit = [];
+    private List<Sale> _cancelled = [];
     private List<SalePayment> _payments = [];
     private List<SaleRefund> _refunds = [];
     private List<Expense> _expenses = [];
     private List<StockMovement> _movements = [];
+    private List<SheinOrder> _sheinPurchases = [];
 
     public static async Task<FinanceReport> LoadAsync(IAppDbContext context, DateOnly from, DateOnly to, CancellationToken cancellationToken)
     {
@@ -31,8 +32,9 @@ public sealed class FinanceReport
             _sales = await context.Sales.AsNoTracking().Include(s => s.Items)
                 .Where(s => s.CancelledAt == null && s.SoldAt >= start && s.SoldAt < end)
                 .ToListAsync(cancellationToken),
-            _cancelledWithDeposit = await context.Sales.AsNoTracking()
-                .Where(s => s.CancelledAt >= start && s.CancelledAt < end && s.PaidAmount > 0)
+            _cancelled = await context.Sales.AsNoTracking().Include(s => s.Items).ThenInclude(i => i.SheinOrder)
+                .Where(s => s.CancelledAt >= start && s.CancelledAt < end
+                    && (s.PaidAmount > 0 || s.Items.Any(i => i.SheinOrder != null && i.SheinOrder.PurchasedOn != null)))
                 .ToListAsync(cancellationToken),
             _payments = await context.SalePayments.AsNoTracking()
                 .Where(p => p.VoidedAt == null && p.PaidAt >= start && p.PaidAt < end)
@@ -46,6 +48,9 @@ public sealed class FinanceReport
             _movements = await context.StockMovements.AsNoTracking()
                 .Where(m => m.CreatedAt >= start && m.CreatedAt < end
                     && (m.Type == StockMovementType.Salida || m.Reason == StockReason.Encontrada || m.Reason == StockReason.Compra))
+                .ToListAsync(cancellationToken),
+            _sheinPurchases = await context.SheinOrders.AsNoTracking().Include(o => o.SaleItem)
+                .Where(o => o.PurchasedOn >= from && o.PurchasedOn <= to)
                 .ToListAsync(cancellationToken)
         };
     }
@@ -65,10 +70,15 @@ public sealed class FinanceReport
 
         var sold = sales.Sum(s => s.Total);
         var cost = items.Sum(x => SaleMath.Cost(x.item) ?? 0);
-        var retained = _cancelledWithDeposit.Where(s => period.Contains(StoreClock.DayOf(s.CancelledAt!.Value))).Sum(s => s.PaidAmount);
+        var cancelled = _cancelled.Where(s => period.Contains(StoreClock.DayOf(s.CancelledAt!.Value))).ToList();
+        var retained = cancelled.Sum(s => s.PaidAmount);
+        // Encargos comprados de ventas anuladas que ni pasaron al inventario ni reembolsó Shein
+        var lostOrders = cancelled.SelectMany(s => s.Items).Where(i => i.SheinOrder?.PurchasedOn is not null).Sum(i => SaleMath.Cost(i) ?? 0);
         var expenses = _expenses.Where(e => period.Contains(e.SpentOn)).Sum(e => e.Amount);
-        var stockLosses = losses.Sum(m => -m.Change * (m.UnitCost ?? 0));
+        var stockLosses = losses.Sum(m => -m.Change * (m.UnitCost ?? 0)) + lostOrders;
         var purchases = movements.Where(m => m.Reason is StockReason.Compra or StockReason.DevolucionProveedor).Sum(m => m.Change * (m.UnitCost ?? 0));
+        var sheinPurchases = _sheinPurchases.Where(o => period.Contains(o.PurchasedOn!.Value))
+            .Sum(o => (o.PurchasedQuantity - o.RefundedQuantity) * (o.SaleItem.UnitCost ?? 0));
         var (cash, transfer) = (CollectedBy(PaymentMethod.Efectivo), CollectedBy(PaymentMethod.Transferencia));
 
         var uncosted = items.Where(x => SaleMath.Cost(x.item) is null).ToList();
@@ -92,7 +102,8 @@ public sealed class FinanceReport
             stockLosses,
             sold - cost + retained - expenses - stockLosses,
             purchases,
-            cash + transfer - expenses - purchases,
+            sheinPurchases,
+            cash + transfer - expenses - purchases - sheinPurchases,
             Discounts(items),
             missing,
             missing is { Units: 0, LostUnits: 0 });

@@ -21,6 +21,11 @@ public class AppDbContext : DbContext, IAppDbContext
     public DbSet<SaleRefund> SaleRefunds => Set<SaleRefund>();
     public DbSet<Expense> Expenses => Set<Expense>();
     public DbSet<RecurringExpense> RecurringExpenses => Set<RecurringExpense>();
+    public DbSet<SheinOrder> SheinOrders => Set<SheinOrder>();
+    public DbSet<SheinPurchase> SheinPurchases => Set<SheinPurchase>();
+    public DbSet<WebOrder> WebOrders => Set<WebOrder>();
+    public DbSet<CashMovement> CashMovements => Set<CashMovement>();
+    public DbSet<CashClosing> CashClosings => Set<CashClosing>();
 
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 

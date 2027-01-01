@@ -1,11 +1,12 @@
 using HillyStore.Application.Common;
 using HillyStore.Application.Common.Interfaces;
 using HillyStore.Application.Finance;
+using HillyStore.Application.Orders;
 
 namespace HillyStore.Api.Workers;
 
-/// <summary>Revisa al arrancar y cada hora si algún gasto fijo venció.</summary>
-public class RecurringExpenseWorker(IServiceScopeFactory scopeFactory, ILogger<RecurringExpenseWorker> logger) : BackgroundService
+/// <summary>Tareas que corren al arrancar y cada hora.</summary>
+public class MaintenanceWorker(IServiceScopeFactory scopeFactory, ILogger<MaintenanceWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan Interval = TimeSpan.FromHours(1);
 
@@ -16,7 +17,8 @@ public class RecurringExpenseWorker(IServiceScopeFactory scopeFactory, ILogger<R
         {
             do
             {
-                await GenerateAsync(stoppingToken);
+                await RunAsync("Gastos fijos registrados", (db, token) => RecurringExpenseGenerator.GenerateDueAsync(db, StoreClock.Today, token), stoppingToken);
+                await RunAsync("Pedidos web antiguos borrados", (db, token) => WebOrderCleanup.DeleteOldAsync(db, DateTime.UtcNow, token), stoppingToken);
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }
@@ -26,22 +28,21 @@ public class RecurringExpenseWorker(IServiceScopeFactory scopeFactory, ILogger<R
         }
     }
 
-    private async Task GenerateAsync(CancellationToken cancellationToken)
+    private async Task RunAsync(string description, Func<IAppDbContext, CancellationToken, Task<int>> task, CancellationToken cancellationToken)
     {
         try
         {
             using var scope = scopeFactory.CreateScope();
-            var context = scope.ServiceProvider.GetRequiredService<IAppDbContext>();
-            var created = await RecurringExpenseGenerator.GenerateDueAsync(context, StoreClock.Today, cancellationToken);
-            if (created > 0)
+            var count = await task(scope.ServiceProvider.GetRequiredService<IAppDbContext>(), cancellationToken);
+            if (count > 0)
             {
-                logger.LogInformation("Gastos fijos registrados: {Count}.", created);
+                logger.LogInformation("{Task}: {Count}.", description, count);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Un fallo aquí no debe tumbar la API; se reintenta en la próxima vuelta
-            logger.LogError(ex, "No se pudieron registrar los gastos fijos.");
+            logger.LogError(ex, "Falló la tarea '{Task}'.", description);
         }
     }
 }

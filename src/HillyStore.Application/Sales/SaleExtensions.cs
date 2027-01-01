@@ -14,7 +14,7 @@ public static class SaleExtensions
     /// <summary>Todo lo que necesita SaleMapper.</summary>
     public static IQueryable<Sale> WithDetails(this IQueryable<Sale> sales) => sales
         .Include(s => s.Customer)
-        .Include(s => s.Items)
+        .Include(s => s.Items).ThenInclude(i => i.SheinOrder)
         .Include(s => s.Payments)
         .Include(s => s.Refunds)
         .Include(s => s.Returns).ThenInclude(r => r.Items);

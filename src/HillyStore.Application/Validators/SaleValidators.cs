@@ -61,6 +61,9 @@ public class SaleItemInputValidator : AbstractValidator<SaleItemInput>
             RuleFor(x => x.UnitCost).ValidCost();
         });
 
+        RuleFor(x => x.Link).ValidLink();
+        RuleFor(x => x.Link).Must((x, link) => link is null || x.Kind == SaleItemKind.Shein).WithMessage("El enlace solo se usa en encargos de Shein.");
+
         this.AddDiscountRules(x => x.DiscountPercentage, x => x.DiscountAmount);
     }
 }
@@ -98,6 +101,9 @@ public class CancelSaleRequestValidator : AbstractValidator<CancelSaleRequest>
     public CancelSaleRequestValidator()
     {
         RuleFor(x => x.Reason).ValidReason();
+        RuleFor(x => x.SheinItems)
+            .Must(items => items is null || items.All(i => i is not null && Enum.IsDefined(i.Outcome))).WithMessage("El destino del encargo no es válido.")
+            .Must(items => items is null || items.Where(i => i is not null).GroupBy(i => i.SaleItemId).All(g => g.Count() == 1)).WithMessage("No repitas el mismo encargo.");
         RuleFor(x => x.RefundMethod).IsInEnum().WithMessage("El método debe ser 'Efectivo' o 'Transferencia'.");
     }
 }

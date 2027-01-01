@@ -47,6 +47,7 @@ public class CreateSaleReturnRequestValidator : AbstractValidator<CreateSaleRetu
         RuleFor(x => x.Items)
             .NotEmpty().WithMessage("Indica qué prendas se devuelven.")
             .Must(items => items is null || items.All(i => i is { Quantity: > 0 })).WithMessage("Cada cantidad debe ser mayor a 0.")
+            .Must(items => items is null || items.All(i => i?.Shein is null || Enum.IsDefined(i.Shein.Outcome))).WithMessage("El destino del encargo no es válido.")
             .Must(items => items is null || items.Where(i => i is not null).GroupBy(i => (i.SaleItemId, i.IsDamaged)).All(g => g.Count() == 1))
             .WithMessage("No repitas la misma prenda.");
         RuleFor(x => x.Reason).ValidReason();

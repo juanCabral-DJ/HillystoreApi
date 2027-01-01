@@ -17,11 +17,12 @@ public record MissingCostDto(int Sales, int Units, decimal Revenue, int LostUnit
 /// <param name="Sold">Total de las ventas no anuladas del período, con sus devoluciones ya restadas.</param>
 /// <param name="Collected">Abonos recibidos menos reembolsos, por fecha de cobro.</param>
 /// <param name="RetainedDeposits">Abonos conservados de ventas anuladas.</param>
-/// <param name="StockLosses">Costo de lo dañado, perdido, regalado o usado, menos lo encontrado.</param>
+/// <param name="StockLosses">Costo de lo dañado, perdido, regalado o usado, menos lo encontrado, más los encargos de Shein perdidos al anular.</param>
 /// <param name="StockPurchases">Compras de mercancía con costo, menos lo devuelto al proveedor. Informativo: no resta ganancia hasta venderse.</param>
+/// <param name="SheinPurchases">Encargos comprados a Shein en el período, menos lo que Shein reembolsó.</param>
 /// <param name="GrossProfit">Sold − CostOfSales.</param>
 /// <param name="NetProfit">GrossProfit + RetainedDeposits − Expenses − StockLosses.</param>
-/// <param name="CashFlow">Collected − Expenses − StockPurchases.</param>
+/// <param name="CashFlow">Collected − Expenses − StockPurchases − SheinPurchases.</param>
 /// <param name="ProfitIsComplete">False si falta algún costo; ver MissingCost.</param>
 public record FinanceFiguresDto(
     int SaleCount,
@@ -37,6 +38,7 @@ public record FinanceFiguresDto(
     decimal StockLosses,
     decimal NetProfit,
     decimal StockPurchases,
+    decimal SheinPurchases,
     decimal CashFlow,
     DiscountTotalsDto Discounts,
     MissingCostDto MissingCost,

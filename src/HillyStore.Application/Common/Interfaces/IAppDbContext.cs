@@ -20,6 +20,11 @@ public interface IAppDbContext
     DbSet<SaleRefund> SaleRefunds { get; }
     DbSet<Expense> Expenses { get; }
     DbSet<RecurringExpense> RecurringExpenses { get; }
+    DbSet<SheinOrder> SheinOrders { get; }
+    DbSet<SheinPurchase> SheinPurchases { get; }
+    DbSet<WebOrder> WebOrders { get; }
+    DbSet<CashMovement> CashMovements { get; }
+    DbSet<CashClosing> CashClosings { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

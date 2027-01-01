@@ -6,6 +6,7 @@ namespace HillyStore.Application.DTOs;
 /// <param name="ProductId">Obligatorio en 'Inventario'. El precio lo pone el sistema, con la oferta vigente.</param>
 /// <param name="Description">Obligatoria en 'Shein', igual que UnitPrice.</param>
 /// <param name="DiscountPercentage">Descuento de la línea. Usa este o DiscountAmount, no ambos.</param>
+/// <param name="Link">Enlace del encargo; solo en 'Shein'.</param>
 public record SaleItemInput(
     SaleItemKind Kind,
     int? ProductId,
@@ -15,7 +16,8 @@ public record SaleItemInput(
     decimal? UnitCost,
     int Quantity,
     decimal? DiscountPercentage,
-    decimal? DiscountAmount
+    decimal? DiscountAmount,
+    string? Link = null
 );
 
 public record AddPaymentRequest(decimal Amount, PaymentMethod Method, DateTimeOffset? PaidAt, Guid? RequestId);
@@ -23,6 +25,7 @@ public record AddPaymentRequest(decimal Amount, PaymentMethod Method, DateTimeOf
 /// <param name="Customer">Cliente nuevo; si el teléfono ya existe se usa el registrado.</param>
 /// <param name="RedeemReward">Canjea la tarjeta de fidelidad. No se combina con otro descuento sobre el total.</param>
 /// <param name="RequestId">Opcional: repetir la petición con el mismo valor no crea otra venta.</param>
+/// <param name="WebOrderId">Pedido de la página que se convierte en esta venta; queda confirmado.</param>
 public record CreateSaleRequest(
     int? CustomerId,
     UpsertCustomerRequest? Customer,
@@ -33,15 +36,18 @@ public record CreateSaleRequest(
     AddPaymentRequest? Payment,
     DateTimeOffset? SoldAt,
     string? Notes,
-    Guid? RequestId
+    Guid? RequestId,
+    int? WebOrderId = null
 );
 
 /// <param name="RefundPayments">Obligatorio si hay abonos: true si se devolvió el dinero, false si la tienda lo conserva.</param>
 /// <param name="RefundMethod">Obligatorio si se devolvió el dinero.</param>
-public record CancelSaleRequest(string Reason, bool? RefundPayments, PaymentMethod? RefundMethod);
+/// <param name="SheinItems">Obligatorio para los encargos ya comprados: qué pasa con cada uno.</param>
+public record CancelSaleRequest(string Reason, bool? RefundPayments, PaymentMethod? RefundMethod, List<SheinCancellationInput>? SheinItems = null);
 
 /// <param name="IsDamaged">True si no puede volver a venderse: queda registrada como pérdida.</param>
-public record SaleReturnItemInput(int SaleItemId, int Quantity, bool IsDamaged);
+/// <param name="Shein">Obligatorio en un encargo ya comprado, salvo que vuelva dañado.</param>
+public record SaleReturnItemInput(int SaleItemId, int Quantity, bool IsDamaged, SheinReleaseInput? Shein = null);
 
 /// <param name="RefundMethod">Obligatorio si hay que devolver dinero: primero se reduce lo que el cliente debe.</param>
 public record CreateSaleReturnRequest(List<SaleReturnItemInput> Items, string Reason, PaymentMethod? RefundMethod, Guid? RequestId);
@@ -66,7 +72,9 @@ public record SaleItemDto(
     decimal? UnitCost,
     decimal DiscountAmount,
     decimal Total,
-    int ReturnedQuantity
+    int ReturnedQuantity,
+    SheinStatus? SheinStatus,
+    string? Link
 );
 
 public record SalePaymentDto(

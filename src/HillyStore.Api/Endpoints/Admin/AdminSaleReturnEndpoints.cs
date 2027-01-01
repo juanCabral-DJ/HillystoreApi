@@ -3,6 +3,7 @@ using HillyStore.Application.Common.Exceptions;
 using HillyStore.Application.Common.Interfaces;
 using HillyStore.Application.DTOs;
 using HillyStore.Application.Sales;
+using HillyStore.Application.Shein;
 using HillyStore.Domain.Entities;
 using HillyStore.Domain.Enums;
 using Microsoft.AspNetCore.Mvc;
@@ -45,7 +46,7 @@ public static class AdminSaleReturnEndpoints
         }
 
         sale.EnsureNotCancelled();
-        var products = await SaleRestock.LoadProductsAsync(context, sale.Items, cancellationToken);
+        var products = await SaleRestock.LoadProductsAsync(context, sale.Items, request.Items.Select(i => i.Shein?.ProductId), cancellationToken);
         var saleReturn = new SaleReturn { RequestId = request.RequestId, Reason = request.Reason.Trim() };
         for (var i = 0; i < request.Items.Count; i++)
         {
@@ -84,6 +85,18 @@ public static class AdminSaleReturnEndpoints
         var before = Money.Round(SaleMath.ValueOf(sale, item, item.ReturnedQuantity));
         item.ReturnedQuantity += input.Quantity;
         var amount = Money.Round(SaleMath.ValueOf(sale, item, item.ReturnedQuantity)) - before;
+
+        if (item.Kind == SaleItemKind.Shein)
+        {
+            SheinFulfillment.Release(context, products, sale, item, input.Quantity,
+                input.IsDamaged ? new SheinReleaseInput(SheinOutcome.Perdida) : input.Shein, $"{path}.shein");
+            if (item is { KeptQuantity: 0, SheinOrder: not null })
+            {
+                item.SheinOrder.Status = SheinStatus.Cancelado;
+            }
+
+            return new SaleReturnItem { SaleItemId = item.Id, Quantity = input.Quantity, Amount = amount, IsDamaged = input.IsDamaged };
+        }
 
         var restocked = SaleRestock.Return(context, products, sale, item, input.Quantity, StockMovementType.Devolucion, input.IsDamaged);
         // Sin inventario, solo se recupera el costo de una prenda del catálogo en buen estado

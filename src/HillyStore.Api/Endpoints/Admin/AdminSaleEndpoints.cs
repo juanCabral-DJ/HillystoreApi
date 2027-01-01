@@ -2,6 +2,7 @@ using HillyStore.Application.Catalog;
 using HillyStore.Application.Common;
 using HillyStore.Application.Common.Text;
 using HillyStore.Application.Sales;
+using HillyStore.Application.Shein;
 using HillyStore.Domain.Enums;
 using FluentValidation;
 using HillyStore.Application.Common.Exceptions;
@@ -183,6 +184,11 @@ public static class AdminSaleEndpoints
         }
 
         LoyaltyProgram.Settle(sale, settings);
+        if (request.WebOrderId is { } webOrderId)
+        {
+            await ConfirmWebOrderAsync(context, webOrderId, sale, cancellationToken);
+        }
+
         context.Sales.Add(sale);
         await context.SaveChangesAsync(cancellationToken);
 
@@ -273,9 +279,22 @@ public static class AdminSaleEndpoints
         sale.CancelledAt = DateTime.UtcNow;
         sale.CancelReason = request.Reason.Trim();
 
-        var products = await SaleRestock.LoadProductsAsync(context, sale.Items, cancellationToken);
+        var outcomes = (request.SheinItems ?? []).ToDictionary(i => i.SaleItemId);
+        var products = await SaleRestock.LoadProductsAsync(context, sale.Items, outcomes.Values.Select(o => o.ProductId), cancellationToken);
         foreach (var item in sale.Items.Where(i => i.KeptQuantity > 0))
         {
+            if (item.Kind == SaleItemKind.Shein)
+            {
+                var release = outcomes.TryGetValue(item.Id, out var o) ? new SheinReleaseInput(o.Outcome, o.ProductId, o.Size) : null;
+                SheinFulfillment.Release(context, products, sale, item, item.KeptQuantity, release, "sheinItems");
+                if (item.SheinOrder is not null)
+                {
+                    item.SheinOrder.Status = SheinStatus.Cancelado;
+                }
+
+                continue;
+            }
+
             SaleRestock.Return(context, products, sale, item, item.KeptQuantity, StockMovementType.Anulacion);
         }
 
@@ -321,6 +340,22 @@ public static class AdminSaleEndpoints
             new PaginatedResponse<ReceivableDto>(customers, totalCount, paging.SafePage, paging.SafePageSize)));
     }
 
+    private static async Task ConfirmWebOrderAsync(IAppDbContext context, int id, Sale sale, CancellationToken cancellationToken)
+    {
+        var order = await context.WebOrders.FirstOrDefaultAsync(o => o.Id == id, cancellationToken)
+            ?? throw new ValidationException("webOrderId", "El pedido de la página no existe.");
+        if (order.Status != WebOrderStatus.Pendiente)
+        {
+            throw new ValidationException("webOrderId", order.Status == WebOrderStatus.Confirmado
+                ? "Ese pedido ya se convirtió en una venta."
+                : "Ese pedido fue rechazado.");
+        }
+
+        order.Status = WebOrderStatus.Confirmado;
+        order.ResolvedAt = DateTime.UtcNow;
+        order.Sale = sale;
+    }
+
     private static async Task<Customer?> ResolveCustomerAsync(IAppDbContext context, CreateSaleRequest request, CancellationToken cancellationToken)
     {
         if (request.CustomerId is { } id)
@@ -359,7 +394,8 @@ public static class AdminSaleEndpoints
                     SizeLabel = StockLedger.NormalizeLabel(input.Size),
                     RegularPrice = input.UnitPrice!.Value,
                     UnitPrice = input.UnitPrice.Value,
-                    UnitCost = input.UnitCost
+                    UnitCost = input.UnitCost,
+                    SheinOrder = new SheinOrder { Link = string.IsNullOrWhiteSpace(input.Link) ? null : input.Link.Trim() }
                 }
                 : TakeFromStock(context, sale, products.GetValueOrDefault(input.ProductId!.Value), input, path, today);
 

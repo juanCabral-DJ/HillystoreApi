@@ -99,10 +99,27 @@ También bajo `/api/admin`:
 * **Vendido y cobrado no coinciden:** la venta cuenta el día en que se hizo; cada abono y reembolso, el día en que ocurrió. Una devolución corrige la venta original, también si es de un mes anterior.
 * **Costos que faltan:** si `profitIsComplete` es `false`, la ganancia sale más alta de lo real y `missingCost` dice cuánto afecta.
 * **Devoluciones:** primero reducen la deuda; solo se devuelve dinero si el cliente pagó de más. Una prenda dañada (`isDamaged`) queda como pérdida. Para devolver toda la venta, anúlala.
-* **Encargos de Shein anulados:** su costo deja de contar. Si ya los habías pagado, regístralo como gasto.
 * **Gastos fijos:** se registran solos en su fecha (la API revisa cada hora) y recuperan los meses en que estuvo apagada. Pausarlos no genera los meses en pausa.
 
-### 8. Pruebas
+### 8. Pedidos web, encargos de Shein, caja y Excel
+
+| Ruta | Para qué |
+|---|---|
+| `POST /api/orders` (pública) | Guardar el pedido antes de abrir WhatsApp |
+| `/api/admin/web-orders` | Ver y rechazar pedidos. Para confirmar uno: `POST /sales` con su `webOrderId` |
+| `/api/admin/shein-orders`, `/summary` | Encargos por estado, atrasados y sin anticipo |
+| `POST /shein-orders/purchase`, `POST /shein-orders/status` | Comprar o cambiar de estado uno o varios encargos |
+| `GET /shein-purchases`, `POST /shein-purchases/{id}/status` | Compras a Shein con sus encargos; marcar que la compra completa va en camino o llegó |
+| `/api/admin/cash`, `/movements`, `/closings` | Efectivo esperado, retiros y cierres |
+| `GET /api/admin/exports/excel?from=&to=` | Libro con resumen, ventas, prendas, cobros, gastos, deudas e inventario |
+
+* **Pedidos web:** no reservan existencias. Caducan a los 7 días y, si no llegan a venta, se borran a los 30 con los datos del cliente. Cada IP puede enviar 10 cada 10 minutos; si guardar falla, la página debe abrir WhatsApp igual.
+* **Encargos:** el envío y los impuestos de una compra (`extraCost`) se reparten según el costo de cada prenda. Un encargo va tarde al pasar los `SheinMaxDays` de los ajustes.
+* **Compras juntas:** mover una compra solo avanza los encargos que van por detrás. La entrega se marca por cliente, y si falta una prenda del paquete se cambia solo ese encargo.
+* **Anular o devolver un encargo ya comprado** exige indicar si pasa al inventario, se pierde o Shein devolvió el dinero.
+* **Caja:** cada período empieza con lo que quedó en el cierre anterior. Solo suma cobros, reembolsos y gastos en efectivo: la mercancía o los encargos pagados con dinero de la caja se anotan como `Salida` en `/cash/movements`. La diferencia es informativa y no cambia la ganancia.
+
+### 9. Pruebas
 ```bash
 dotnet test
 ```
@@ -112,6 +129,6 @@ TEST_POSTGRES="Host=localhost;Port=5432;Username=postgres;Password=<password>" d
 ```
 GitHub Actions ejecuta todas las pruebas, busca paquetes vulnerables y arranca los contenedores de Docker en cada push a `main` y en cada pull request.
 
-### 9. Estado del servicio
+### 10. Estado del servicio
 * `GET /health/live`: el proceso responde.
 * `GET /health/ready`: la base de datos responde y no tiene migraciones pendientes; si no, devuelve 503.

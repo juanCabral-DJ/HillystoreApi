@@ -147,7 +147,84 @@ public sealed class PostgresTests : IAsyncLifetime
         await store.GetAsync("/api/admin/expenses?category=Transporte");
     }
 
+    [PostgresFact]
+    public async Task OrdersCashAndExcel_WorkOnPostgres()
+    {
+        using var factory = new ApiFactory(connection: _connection);
+        var store = await StoreClient.CreateAsync(factory);
+        var web = await store.PostAsync("/api/orders", new { name = "Ana", phone = "8295551234", items = new[] { new { kind = "Shein", link = "https://shein.com/x", quantity = 1 } } });
+        var sale = await store.SellAsync(new
+        {
+            customer = new { name = "Ana", phone = "8295551234" }, items = new[] { StoreClient.Shein(100) },
+            payment = new { amount = 20, method = "Efectivo" }, webOrderId = web.GetProperty("number").GetInt32()
+        });
+        var item = sale.GetProperty("items")[0].GetProperty("id").GetInt32();
+        Assert.Equal(1, (await store.GetAsync("/api/admin/shein-orders/summary")).GetProperty("toBuyWithoutDeposit").GetInt32());
+        var buy = new { items = new[] { new { saleItemId = item, unitCost = 40 } }, supplierOrderNumber = "GSH1", purchasedOn = StoreClock.Today.AddDays(-30) };
+        await store.PostAsync("/api/admin/shein-orders/purchase", buy);
+        await store.PostAsync("/api/admin/shein-orders/status", new { saleItemIds = new[] { item }, status = "PorComprar" });
+        var purchase = await store.PostAsync("/api/admin/shein-orders/purchase", buy);
+        Assert.Equal(1, (await store.GetAsync("/api/admin/shein-purchases?open=true")).GetProperty("totalCount").GetInt32());
+        await store.PostAsync($"/api/admin/shein-purchases/{purchase.GetProperty("id").GetInt32()}/status", new { status = "EnCamino" });
+        Assert.Equal(1, (await store.GetAsync("/api/admin/shein-orders?late=true&search=gsh1")).GetProperty("totalCount").GetInt32());
+        Assert.Equal(1, (await store.GetAsync("/api/admin/web-orders?status=Confirmado&search=ana")).GetProperty("totalCount").GetInt32());
+        Assert.Equal(0, (await store.GetAsync("/api/admin/web-orders?status=Caducado")).GetProperty("totalCount").GetInt32());
+
+        var closing = await store.PostAsync("/api/admin/cash/closings", new { countedAmount = 20, openingAmount = 0 });
+        Assert.Equal(0, closing.GetProperty("difference").GetDecimal());
+        Assert.Equal(20, (await store.GetAsync("/api/admin/cash")).GetProperty("expected").GetDecimal());
+
+        await store.PostAsync($"/api/admin/sales/{sale.GetProperty("id").GetInt32()}/cancel", new { reason = "x", refundPayments = false, sheinItems = new[] { new { saleItemId = item, outcome = "Perdida" } } });
+        Assert.Equal(40, (await store.GetAsync("/api/admin/finance/summary")).GetProperty("current").GetProperty("stockLosses").GetDecimal());
+        Assert.Equal(HttpStatusCode.OK, (await store.Http.GetAsync("/api/admin/exports/excel")).StatusCode);
+    }
+
     // --- Errores y extremos ---
+
+    [PostgresFact]
+    public async Task ConcurrentWebOrderConfirmations_CreateOneSale()
+    {
+        using var factory = new ApiFactory(connection: _connection);
+        var store = await StoreClient.CreateAsync(factory);
+        var web = await store.PostAsync("/api/orders", new { name = "Ana", phone = "8295551234", items = new[] { new { kind = "Shein", link = "https://shein.com/x", quantity = 1 } } });
+        var body = new { items = new[] { StoreClient.Shein(100) }, payment = new { amount = 100, method = "Efectivo" }, webOrderId = web.GetProperty("number").GetInt32() };
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => store.Http.PostAsJsonAsync("/api/admin/sales", body)));
+
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
+        Assert.Equal(1, (await store.GetAsync("/api/admin/sales")).GetProperty("totalCount").GetInt32());
+    }
+
+    [PostgresFact]
+    public async Task ConcurrentClosings_SaveOne()
+    {
+        using var factory = new ApiFactory(connection: _connection);
+        var store = await StoreClient.CreateAsync(factory);
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ =>
+            store.Http.PostAsJsonAsync("/api/admin/cash/closings", new { countedAmount = 20, openingAmount = 20 })));
+
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
+        Assert.All(responses, r => Assert.NotEqual(HttpStatusCode.InternalServerError, r.StatusCode));
+    }
+
+    [PostgresFact]
+    public async Task AddOrdersAndCash_TracksExistingSheinSales()
+    {
+        await using var context = CreateContext();
+        await context.GetService<IMigrator>().MigrateAsync("AddFinance");
+        await context.Database.ExecuteSqlRawAsync("""
+            INSERT INTO sales (sold_at, subtotal, discount_amount, returned_amount, total, paid_amount, refunded_amount, stamps_earned, stamps_spent, created_at, cancelled_at)
+            VALUES (now(), 100, 0, 0, 100, 0, 0, 0, 0, now(), NULL), (now(), 70, 0, 0, 70, 0, 0, 0, 0, now(), now());
+            INSERT INTO sale_items (sale_id, kind, description, quantity, regular_price, unit_price, discount_amount, total, stock_deducted, returned_quantity, recovered_quantity)
+            SELECT id, k, 'x', 1, 1, 1, 0, 1, false, 0, 0 FROM sales, (VALUES ('Shein'), ('Inventario')) AS kinds(k);
+            """);
+
+        await context.Database.MigrateAsync();
+
+        var order = Assert.Single(await context.SheinOrders.Include(o => o.SaleItem.Sale).ToListAsync());
+        Assert.Equal((SheinStatus.PorComprar, 100m), (order.Status, order.SaleItem.Sale.Total));
+    }
 
     [PostgresFact]
     public async Task AddFinance_ConvertsRefundsOfSalesAlreadyCancelled()

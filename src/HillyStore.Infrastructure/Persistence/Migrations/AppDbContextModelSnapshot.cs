@@ -69,6 +69,136 @@ namespace HillyStore.Infrastructure.Persistence.Migrations
                     b.ToTable("admin_users", (string)null);
                 });
 
+            modelBuilder.Entity("HillyStore.Domain.Entities.CashClosing", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<decimal>("CountedAmount")
+                        .HasColumnType("decimal(12,2)")
+                        .HasColumnName("counted_amount");
+
+                    b.Property<decimal>("Deposits")
+                        .HasColumnType("decimal(12,2)")
+                        .HasColumnName("deposits");
+
+                    b.Property<decimal>("ExpectedAmount")
+                        .HasColumnType("decimal(12,2)")
+                        .HasColumnName("expected_amount");
+
+                    b.Property<decimal>("Expenses")
+                        .HasColumnType("decimal(12,2)")
+                        .HasColumnName("expenses");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notes");
+
+                    b.Property<DateTime>("OpenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opened_at");
+
+                    b.Property<decimal>("OpeningAmount")
+                        .HasColumnType("decimal(12,2)")
+                        .HasColumnName("opening_amount");
+
+                    b.Property<decimal>("Payments")
+                        .HasColumnType("decimal(12,2)")
+                        .HasColumnName("payments");
+
+                    b.Property<decimal>("Refunds")
+                        .HasColumnType("decimal(12,2)")
+                        .HasColumnName("refunds");
+
+                    b.Property<Guid?>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<decimal>("TakenAmount")
+                        .HasColumnType("decimal(12,2)")
+                        .HasColumnName("taken_amount");
+
+                    b.Property<string>("VoidReason")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("void_reason");
+
+                    b.Property<DateTime?>("VoidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("voided_at");
+
+                    b.Property<decimal>("Withdrawals")
+                        .HasColumnType("decimal(12,2)")
+                        .HasColumnName("withdrawals");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OpenedAt")
+                        .IsUnique()
+                        .HasFilter("voided_at IS NULL");
+
+                    b.HasIndex("RequestId")
+                        .IsUnique();
+
+                    b.ToTable("cash_closings", (string)null);
+                });
+
+            modelBuilder.Entity("HillyStore.Domain.Entities.CashMovement", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(12,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid?>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("type");
+
+                    b.Property<DateTime?>("VoidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("voided_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("RequestId")
+                        .IsUnique();
+
+                    b.ToTable("cash_movements", (string)null);
+                });
+
             modelBuilder.Entity("HillyStore.Domain.Entities.Category", b =>
                 {
                     b.Property<int>("Id")
@@ -808,6 +938,105 @@ namespace HillyStore.Infrastructure.Persistence.Migrations
                     b.ToTable("sale_return_items", (string)null);
                 });
 
+            modelBuilder.Entity("HillyStore.Domain.Entities.SheinOrder", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly?>("ArrivedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("arrived_on");
+
+                    b.Property<DateOnly?>("DeliveredOn")
+                        .HasColumnType("date")
+                        .HasColumnName("delivered_on");
+
+                    b.Property<DateOnly?>("ExpectedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("expected_on");
+
+                    b.Property<string>("Link")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("link");
+
+                    b.Property<int?>("PurchaseId")
+                        .HasColumnType("integer")
+                        .HasColumnName("purchase_id");
+
+                    b.Property<DateOnly?>("PurchasedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("purchased_on");
+
+                    b.Property<int>("PurchasedQuantity")
+                        .HasColumnType("integer")
+                        .HasColumnName("purchased_quantity");
+
+                    b.Property<int>("RefundedQuantity")
+                        .HasColumnType("integer")
+                        .HasColumnName("refunded_quantity");
+
+                    b.Property<int>("SaleItemId")
+                        .HasColumnType("integer")
+                        .HasColumnName("sale_item_id");
+
+                    b.Property<string>("Status")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("TrackingNumber")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("tracking_number");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PurchaseId");
+
+                    b.HasIndex("PurchasedOn");
+
+                    b.HasIndex("SaleItemId")
+                        .IsUnique();
+
+                    b.HasIndex("Status");
+
+                    b.ToTable("shein_orders", (string)null);
+                });
+
+            modelBuilder.Entity("HillyStore.Domain.Entities.SheinPurchase", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("ExtraCost")
+                        .HasColumnType("decimal(10,2)")
+                        .HasColumnName("extra_cost");
+
+                    b.Property<DateOnly>("PurchasedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("purchased_on");
+
+                    b.Property<string>("SupplierOrderNumber")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("supplier_order_number");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("shein_purchases", (string)null);
+                });
+
             modelBuilder.Entity("HillyStore.Domain.Entities.StockMovement", b =>
                 {
                     b.Property<int>("Id")
@@ -957,6 +1186,133 @@ namespace HillyStore.Infrastructure.Persistence.Migrations
                     b.ToTable("store_settings", (string)null);
                 });
 
+            modelBuilder.Entity("HillyStore.Domain.Entities.WebOrder", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CustomerName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("customer_name");
+
+                    b.Property<string>("CustomerPhone")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("customer_phone");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notes");
+
+                    b.Property<string>("RejectReason")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("reject_reason");
+
+                    b.Property<Guid?>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolved_at");
+
+                    b.Property<int?>("SaleId")
+                        .HasColumnType("integer")
+                        .HasColumnName("sale_id");
+
+                    b.Property<string>("Status")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RequestId")
+                        .IsUnique();
+
+                    b.HasIndex("SaleId");
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.ToTable("web_orders", (string)null);
+                });
+
+            modelBuilder.Entity("HillyStore.Domain.Entities.WebOrderItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Link")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("link");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("notes");
+
+                    b.Property<int?>("ProductId")
+                        .HasColumnType("integer")
+                        .HasColumnName("product_id");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer")
+                        .HasColumnName("quantity");
+
+                    b.Property<decimal?>("QuotedPrice")
+                        .HasColumnType("decimal(10,2)")
+                        .HasColumnName("quoted_price");
+
+                    b.Property<string>("SizeLabel")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("size_label");
+
+                    b.Property<int>("WebOrderId")
+                        .HasColumnType("integer")
+                        .HasColumnName("web_order_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("WebOrderId");
+
+                    b.ToTable("web_order_items", (string)null);
+                });
+
             modelBuilder.Entity("HillyStore.Domain.Entities.Expense", b =>
                 {
                     b.HasOne("HillyStore.Domain.Entities.RecurringExpense", "RecurringExpense")
@@ -1080,6 +1436,24 @@ namespace HillyStore.Infrastructure.Persistence.Migrations
                     b.Navigation("SaleReturn");
                 });
 
+            modelBuilder.Entity("HillyStore.Domain.Entities.SheinOrder", b =>
+                {
+                    b.HasOne("HillyStore.Domain.Entities.SheinPurchase", "Purchase")
+                        .WithMany("Orders")
+                        .HasForeignKey("PurchaseId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("HillyStore.Domain.Entities.SaleItem", "SaleItem")
+                        .WithOne("SheinOrder")
+                        .HasForeignKey("HillyStore.Domain.Entities.SheinOrder", "SaleItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Purchase");
+
+                    b.Navigation("SaleItem");
+                });
+
             modelBuilder.Entity("HillyStore.Domain.Entities.StockMovement", b =>
                 {
                     b.HasOne("HillyStore.Domain.Entities.Product", "Product")
@@ -1096,6 +1470,34 @@ namespace HillyStore.Infrastructure.Persistence.Migrations
                     b.Navigation("Product");
 
                     b.Navigation("Sale");
+                });
+
+            modelBuilder.Entity("HillyStore.Domain.Entities.WebOrder", b =>
+                {
+                    b.HasOne("HillyStore.Domain.Entities.Sale", "Sale")
+                        .WithMany()
+                        .HasForeignKey("SaleId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Sale");
+                });
+
+            modelBuilder.Entity("HillyStore.Domain.Entities.WebOrderItem", b =>
+                {
+                    b.HasOne("HillyStore.Domain.Entities.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("HillyStore.Domain.Entities.WebOrder", "WebOrder")
+                        .WithMany("Items")
+                        .HasForeignKey("WebOrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+
+                    b.Navigation("WebOrder");
                 });
 
             modelBuilder.Entity("HillyStore.Domain.Entities.Category", b =>
@@ -1126,7 +1528,22 @@ namespace HillyStore.Infrastructure.Persistence.Migrations
                     b.Navigation("Returns");
                 });
 
+            modelBuilder.Entity("HillyStore.Domain.Entities.SaleItem", b =>
+                {
+                    b.Navigation("SheinOrder");
+                });
+
             modelBuilder.Entity("HillyStore.Domain.Entities.SaleReturn", b =>
+                {
+                    b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("HillyStore.Domain.Entities.SheinPurchase", b =>
+                {
+                    b.Navigation("Orders");
+                });
+
+            modelBuilder.Entity("HillyStore.Domain.Entities.WebOrder", b =>
                 {
                     b.Navigation("Items");
                 });

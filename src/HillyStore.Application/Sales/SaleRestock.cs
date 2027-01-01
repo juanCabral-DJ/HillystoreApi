@@ -9,9 +9,11 @@ namespace HillyStore.Application.Sales;
 /// <summary>Devuelve al inventario prendas vendidas.</summary>
 public static class SaleRestock
 {
-    public static async Task<Dictionary<int, Product>> LoadProductsAsync(IAppDbContext context, IEnumerable<SaleItem> items, CancellationToken cancellationToken)
+    /// <param name="sheinTargets">Prendas que reciben encargos de Shein no entregados.</param>
+    public static async Task<Dictionary<int, Product>> LoadProductsAsync(IAppDbContext context, IEnumerable<SaleItem> items,
+        IEnumerable<int?> sheinTargets, CancellationToken cancellationToken)
     {
-        var ids = items.Where(i => i.ProductId is not null).Select(i => i.ProductId!.Value).Distinct().ToList();
+        var ids = items.Select(i => i.ProductId).Concat(sheinTargets).OfType<int>().Distinct().ToList();
         return await context.Products.Include(p => p.Sizes).Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, cancellationToken);
     }
 

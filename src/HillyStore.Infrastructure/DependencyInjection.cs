@@ -3,6 +3,7 @@ using HillyStore.Application.Common.Interfaces;
 using HillyStore.Infrastructure.Persistence;
 using HillyStore.Infrastructure.Persistence.Seeders;
 using HillyStore.Infrastructure.Security;
+using HillyStore.Infrastructure.Spreadsheets;
 using HillyStore.Infrastructure.Storage;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -40,6 +41,7 @@ public static class DependencyInjection
         services.AddScoped<DbInitializer>();
         services.AddScoped<IPasswordHasher, PasswordHasher>();
         services.AddScoped<IJwtService, JwtService>();
+        services.AddSingleton<ISpreadsheetWriter, ExcelWriter>();
         services.AddScoped<IImageStorageService, LocalImageStorageService>();
 
         // Configuración de Autenticación JWT Bearer
