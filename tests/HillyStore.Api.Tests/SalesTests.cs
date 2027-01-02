@@ -168,6 +168,57 @@ public sealed class SalesTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, (await _store.Http.PostAsJsonAsync("/api/admin/customers", Ana)).StatusCode);
     }
 
+    [Fact]
+    public async Task Customers_FilterByDebt_OldestFirst()
+    {
+        async Task SellAsync(string name, int daysAgo, decimal paid) => await _store.SellAsync(new
+        {
+            customer = new { name, phone = $"829555{daysAgo:0000}" }, items = new[] { Shein(100) }, payment = Cash(paid), soldAt = DateTimeOffset.UtcNow.AddDays(-daysAgo)
+        });
+        await SellAsync("Ana", 5, 40);
+        await SellAsync("Luz", 70, 90);
+        await SellAsync("Eva", 90, 100);
+
+        var debtors = (await _store.GetAsync("/api/admin/customers?filter=Deben")).GetProperty("items").EnumerateArray().ToArray();
+        var summary = await _store.GetAsync("/api/admin/customers/summary");
+        var paid = (await _store.GetAsync("/api/admin/customers?search=eva")).GetProperty("items")[0];
+
+        Assert.Equal(["Luz", "Ana"], debtors.Select(c => c.GetProperty("name").GetString()));
+        Assert.Equal(DateTime.UtcNow.AddDays(-70), debtors[0].GetProperty("oldestDebtAt").GetDateTime(), TimeSpan.FromMinutes(5));
+        Assert.Equal(JsonValueKind.Null, paid.GetProperty("oldestDebtAt").ValueKind);
+        Assert.Equal((70m, 2, 10m, 1), (Money(summary, "totalBalance"), summary.GetProperty("debtors").GetInt32(), Money(summary, "overdueBalance"), summary.GetProperty("overdueDebtors").GetInt32()));
+        Assert.Equal("8295550005", (await _store.GetAsync("/api/admin/sales?search=ana")).GetProperty("items")[0].GetProperty("customerPhone").GetString());
+    }
+
+    [Fact]
+    public async Task Customers_FilterByCompletedCard_OnlyWhileLoyaltyIsOn()
+    {
+        const string url = "/api/admin/customers?filter=TarjetaCompleta";
+        await _store.EnableLoyaltyAsync(stampsRequired: 2);
+        await _store.SellAsync(new { customer = Ana, items = new[] { Shein(50) }, payment = Cash(50) });
+        Assert.Equal(0, (await _store.GetAsync(url)).GetProperty("totalCount").GetInt32());
+
+        await _store.SellAsync(new { customer = Ana, items = new[] { Shein(50) }, payment = Cash(50) });
+        Assert.Equal(1, (await _store.GetAsync(url)).GetProperty("totalCount").GetInt32());
+        Assert.Equal(1, (await _store.GetAsync("/api/admin/customers/summary")).GetProperty("completedCards").GetInt32());
+
+        await _store.PutAsync("/api/admin/loyalty/settings", new { enabled = false, stampsRequired = 2, minPurchase = 0, rewardPercentage = 20 });
+        Assert.Equal(0, (await _store.GetAsync(url)).GetProperty("totalCount").GetInt32());
+    }
+
+    [Fact]
+    public async Task Customers_IgnoreCancelledDebts_AndRejectUnknownFilters()
+    {
+        var sale = await _store.SellAsync(new { customer = Ana, items = new[] { Shein(100) } });
+        await _store.PostAsync($"/api/admin/sales/{sale.GetProperty("id").GetInt32()}/cancel", new { reason = "Error" });
+        await _store.SellAsync(new { items = new[] { Shein(100) }, payment = Cash(100) }); // sin cliente
+
+        Assert.Equal(0, (await _store.GetAsync("/api/admin/customers?filter=Deben")).GetProperty("totalCount").GetInt32());
+        Assert.Equal(0, Money(await _store.GetAsync("/api/admin/customers/summary"), "totalBalance"));
+        Assert.Equal(HttpStatusCode.BadRequest, (await _store.Http.GetAsync("/api/admin/customers?filter=Otro")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _factory.CreateClient().GetAsync("/api/admin/customers/summary")).StatusCode);
+    }
+
     // --- Errores y extremos: anulaciones ---
 
     [Fact]

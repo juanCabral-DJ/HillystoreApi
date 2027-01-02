@@ -76,7 +76,7 @@ Todas las rutas van bajo `/api/admin` y exigen sesión. El detalle de cada una e
 | `GET /receivables` | Quién debe, cuánto y desde cuándo |
 | `PUT /products/{id}/stock`, `POST /products/{id}/stock/entries`, `POST /products/{id}/stock/exits`, `GET /products/{id}/stock/movements` | Contar, registrar entradas y salidas con su motivo y ver el historial |
 | `PUT /products/{id}/offer`, `DELETE /products/{id}/offer` | Poner y quitar una oferta |
-| `/customers`, `/loyalty/settings` | Clientes y reglas de la tarjeta |
+| `/customers`, `/customers/summary`, `/loyalty/settings` | Clientes (`?filter=Deben` o `TarjetaCompleta`), totales de deudas y tarjetas, y reglas de la tarjeta |
 
 * **Existencias:** `quantity = null` significa "sin contar"; la prenda se comporta como antes y se puede vender sin descontar nada. Editar la prenda nunca cambia las existencias.
 * **Entradas** (`reason`): `Compra`, `DevolucionCliente`, `Encontrada` u `Otro`. **Salidas:** `Danada`, `Perdida`, `UsoPropio`, `Regalo`, `DevolucionProveedor` u `Otro`. `Otro` exige una nota. Anular una venta ya devuelve sus prendas: no registres además una `DevolucionCliente`.
@@ -107,7 +107,7 @@ También bajo `/api/admin`:
 |---|---|
 | `POST /api/orders` (pública) | Guardar el pedido antes de abrir WhatsApp |
 | `/api/admin/web-orders` | Ver y rechazar pedidos. Para confirmar uno: `POST /sales` con su `webOrderId` |
-| `/api/admin/shein-orders`, `/summary` | Encargos por estado, atrasados y sin anticipo |
+| `/api/admin/shein-orders`, `/summary` | Encargos con su precio; cuántos hay en cada estado, atrasados y sin anticipo |
 | `POST /shein-orders/purchase`, `POST /shein-orders/status` | Comprar o cambiar de estado uno o varios encargos |
 | `GET /shein-purchases`, `POST /shein-purchases/{id}/status` | Compras a Shein con sus encargos; marcar que la compra completa va en camino o llegó |
 | `/api/admin/cash`, `/movements`, `/closings` | Efectivo esperado, retiros y cierres |

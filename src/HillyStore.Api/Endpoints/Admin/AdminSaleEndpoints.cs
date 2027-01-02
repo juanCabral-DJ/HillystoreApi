@@ -125,7 +125,8 @@ public static class AdminSaleEndpoints
                 s.Items.Sum(i => i.Quantity - i.ReturnedQuantity),
                 s.Total,
                 s.PaidAmount,
-                s.CancelledAt != null ? 0 : s.Total - s.PaidAmount))
+                s.CancelledAt != null ? 0 : s.Total - s.PaidAmount,
+                s.Customer != null ? s.Customer.Phone : null))
             .ToListAsync(cancellationToken);
 
         return TypedResults.Ok(new PaginatedResponse<SaleListItemDto>(items, totalCount, paging.SafePage, paging.SafePageSize));

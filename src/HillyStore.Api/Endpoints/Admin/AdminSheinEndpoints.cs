@@ -4,6 +4,7 @@ using HillyStore.Application.Common.Exceptions;
 using HillyStore.Application.Common.Interfaces;
 using HillyStore.Application.Common.Models;
 using HillyStore.Application.DTOs;
+using HillyStore.Application.Sales;
 using HillyStore.Application.Shein;
 using HillyStore.Domain.Entities;
 using HillyStore.Domain.Enums;
@@ -109,7 +110,8 @@ public static class AdminSheinEndpoints
             counts.GetValueOrDefault(SheinStatus.EnCamino),
             counts.GetValueOrDefault(SheinStatus.Llego),
             await orders.CountAsync(o => (o.Status == SheinStatus.Comprado || o.Status == SheinStatus.EnCamino) && o.ExpectedOn < today, cancellationToken),
-            await orders.CountAsync(o => o.Status == SheinStatus.PorComprar && o.SaleItem.Sale.PaidAmount * 100 < o.SaleItem.Sale.Total * deposit, cancellationToken)));
+            await orders.CountAsync(o => o.Status == SheinStatus.PorComprar && o.SaleItem.Sale.PaidAmount * 100 < o.SaleItem.Sale.Total * deposit, cancellationToken),
+            counts.GetValueOrDefault(SheinStatus.Entregado)));
     }
 
     private static async Task<IResult> Purchase(
@@ -260,6 +262,7 @@ public static class AdminSheinEndpoints
             o.IsLate(today),
             o.Status == SheinStatus.Llego ? today.DayNumber - o.ArrivedOn?.DayNumber : null,
             sale.Total, sale.Balance,
-            sale.PaidAmount * 100 >= sale.Total * depositPercentage);
+            sale.PaidAmount * 100 >= sale.Total * depositPercentage,
+            Money.Round(item.Total * item.KeptQuantity / item.Quantity));
     }
 }

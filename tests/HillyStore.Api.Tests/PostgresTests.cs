@@ -93,7 +93,10 @@ public sealed class PostgresTests : IAsyncLifetime
         var id = sale.GetProperty("id").GetInt32();
         var receivables = await store.GetAsync("/api/admin/receivables");
         var listed = await store.GetAsync("/api/admin/sales?status=Pendiente&search=ana");
-        var customers = await store.GetAsync("/api/admin/customers?search=829-555");
+        var customers = await store.GetAsync("/api/admin/customers?search=829-555&filter=Deben");
+        var summary = await store.GetAsync("/api/admin/customers/summary");
+        await store.GetAsync("/api/admin/customers?filter=TarjetaCompleta");
+        var categories = await store.GetAsync("/api/categories?audience=Mujeres");
         await store.GetAsync($"/api/admin/sales?from={DateTime.UtcNow:yyyy-MM-dd}&to={DateTime.UtcNow:yyyy-MM-dd}");
         foreach (var filter in new[] { "SinContar", "Bajo", "Agotado" })
         {
@@ -104,6 +107,9 @@ public sealed class PostgresTests : IAsyncLifetime
         Assert.Equal(1, receivables.GetProperty("customers").GetProperty("totalCount").GetInt32());
         Assert.Equal(2, listed.GetProperty("items")[0].GetProperty("itemCount").GetInt32());
         Assert.Equal(2000, customers.GetProperty("items")[0].GetProperty("balance").GetDecimal());
+        Assert.Equal(JsonValueKind.String, customers.GetProperty("items")[0].GetProperty("oldestDebtAt").ValueKind);
+        Assert.Equal((2000m, 0m), (summary.GetProperty("totalBalance").GetDecimal(), summary.GetProperty("overdueBalance").GetDecimal()));
+        Assert.Equal(1, categories.EnumerateArray().Sum(c => c.GetProperty("productCount").GetInt32()));
         Assert.Equal(1, (await store.GetAsync("/api/products?size=M")).GetProperty("totalCount").GetInt32());
         Assert.Equal(0, (await store.GetAsync("/api/products?size=S")).GetProperty("totalCount").GetInt32());
 

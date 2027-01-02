@@ -57,7 +57,7 @@ public static class AdminCategoryEndpoints
                 c.SortOrder,
                 c.IsActive,
                 c.ImageUrl,
-                c.Audience
+                c.Audience, null
             ))
             .ToListAsync(cancellationToken);
 

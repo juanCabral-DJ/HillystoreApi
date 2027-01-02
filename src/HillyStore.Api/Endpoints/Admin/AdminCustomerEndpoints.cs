@@ -1,10 +1,12 @@
 using System.Linq.Expressions;
+using HillyStore.Application.Common;
 using HillyStore.Application.Common.Text;
 using FluentValidation;
 using HillyStore.Application.Common.Exceptions;
 using HillyStore.Application.Common.Interfaces;
 using HillyStore.Application.Common.Models;
 using HillyStore.Application.DTOs;
+using HillyStore.Application.Sales;
 using HillyStore.Domain.Entities;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -14,6 +16,8 @@ namespace HillyStore.Api.Endpoints.Admin;
 
 public static class AdminCustomerEndpoints
 {
+    private const int OverdueDays = 60;
+
     public static RouteGroupBuilder MapAdminCustomerEndpoints(this RouteGroupBuilder group)
     {
         var customers = group.MapGroup("/customers").WithTags("Admin - Clientes y Fidelidad");
@@ -22,6 +26,11 @@ public static class AdminCustomerEndpoints
             .WithName("GetCustomers")
             .WithSummary("Clientes con su saldo y su tarjeta de fidelidad")
             .Produces<PaginatedResponse<CustomerDto>>();
+
+        customers.MapGet("/summary", GetSummary)
+            .WithName("GetCustomerSummary")
+            .WithSummary("Cuánto deben los clientes y cuántos completaron su tarjeta")
+            .Produces<CustomerSummaryDto>();
 
         customers.MapGet("/{id:int}", GetCustomer)
             .WithName("GetCustomer")
@@ -58,7 +67,15 @@ public static class AdminCustomerEndpoints
         [FromServices] IAppDbContext context,
         CancellationToken cancellationToken)
     {
+        var settings = await LoadSettingsAsync(context, cancellationToken);
         var query = context.Customers.AsNoTracking();
+        query = filters.Filter switch
+        {
+            CustomerFilter.Deben => query.Where(c => c.Sales.AsQueryable().Any(SaleExtensions.HasBalance)),
+            CustomerFilter.TarjetaCompleta => query.Where(HasCompletedCard(settings)),
+            _ => query
+        };
+
         if (!string.IsNullOrWhiteSpace(filters.Search))
         {
             var search = filters.Search.Trim().ToLower();
@@ -70,15 +87,32 @@ public static class AdminCustomerEndpoints
 
         var paging = new PageParams(filters.Page, filters.PageSize);
         var totalCount = await query.CountAsync(cancellationToken);
-        var items = await query
-            .OrderBy(c => c.Name)
+        var ordered = filters.Filter == CustomerFilter.Deben
+            ? query.OrderBy(c => c.Sales.AsQueryable().Where(SaleExtensions.HasBalance).Min(s => s.SoldAt)).ThenBy(c => c.Name)
+            : query.OrderBy(c => c.Name);
+        var items = await ordered
             .ThenBy(c => c.Id)
             .Skip(paging.Offset)
             .Take(paging.SafePageSize)
-            .Select(ToDto(await LoadSettingsAsync(context, cancellationToken)))
+            .Select(ToDto(settings))
             .ToListAsync(cancellationToken);
 
         return TypedResults.Ok(new PaginatedResponse<CustomerDto>(items, totalCount, paging.SafePage, paging.SafePageSize));
+    }
+
+    private static async Task<IResult> GetSummary([FromServices] IAppDbContext context, CancellationToken cancellationToken)
+    {
+        var overdueBefore = StoreClock.StartOfDayUtc(StoreClock.Today.AddDays(-OverdueDays));
+        var debts = context.Sales.AsNoTracking().Where(SaleExtensions.HasBalance);
+        var overdue = debts.Where(s => s.SoldAt < overdueBefore);
+        var settings = await LoadSettingsAsync(context, cancellationToken);
+
+        return TypedResults.Ok(new CustomerSummaryDto(
+            await debts.SumAsync(s => s.Total - s.PaidAmount, cancellationToken),
+            await debts.Select(s => s.CustomerId).Distinct().CountAsync(cancellationToken),
+            await overdue.SumAsync(s => s.Total - s.PaidAmount, cancellationToken),
+            await overdue.Select(s => s.CustomerId).Distinct().CountAsync(cancellationToken),
+            await context.Customers.CountAsync(HasCompletedCard(settings), cancellationToken)));
     }
 
     private static async Task<IResult> GetCustomer(
@@ -161,12 +195,20 @@ public static class AdminCustomerEndpoints
             ?? throw new NotFoundException("Cliente", id);
     }
 
+    /// <summary>Versión para consultas de LoyaltyProgram.CanRedeem.</summary>
+    private static Expression<Func<Customer, bool>> HasCompletedCard(StoreSettings? settings)
+    {
+        var (enabled, required) = (settings?.LoyaltyEnabled ?? false, settings?.LoyaltyStampsRequired ?? 0);
+        return c => enabled && c.Stamps >= required;
+    }
+
     private static Expression<Func<Customer, CustomerDto>> ToDto(StoreSettings? settings)
     {
         var (enabled, required) = (settings?.LoyaltyEnabled ?? false, settings?.LoyaltyStampsRequired ?? 0);
         return c => new CustomerDto(
             c.Id, c.Name, c.Phone, c.Stamps, required, enabled && c.Stamps >= required,
-            c.Sales.Where(s => s.CancelledAt == null).Sum(s => s.Total - s.PaidAmount), c.CreatedAt);
+            c.Sales.Where(s => s.CancelledAt == null).Sum(s => s.Total - s.PaidAmount), c.CreatedAt,
+            c.Sales.AsQueryable().Where(SaleExtensions.HasBalance).Min(s => (DateTime?)s.SoldAt));
     }
 
     private static async Task EnsurePhoneIsFreeAsync(IAppDbContext context, string? phone, int? ownId, CancellationToken cancellationToken)

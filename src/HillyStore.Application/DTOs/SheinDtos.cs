@@ -28,6 +28,7 @@ public record SheinCancellationInput(int SaleItemId, SheinOutcome Outcome, int? 
 
 /// <param name="Quantity">Unidades que el cliente conserva.</param>
 /// <param name="HasDeposit">True si lo pagado cubre el anticipo de los ajustes.</param>
+/// <param name="ItemTotal">Precio de las unidades que conserva, con el descuento del encargo y sin el de la venta completa.</param>
 /// <param name="DaysWaiting">Días desde que llegó sin que lo recojan.</param>
 public record SheinOrderDto(
     int SaleItemId,
@@ -52,7 +53,8 @@ public record SheinOrderDto(
     int? DaysWaiting,
     decimal SaleTotal,
     decimal SaleBalance,
-    bool HasDeposit
+    bool HasDeposit,
+    decimal ItemTotal
 );
 
 /// <param name="Status">Sin estado: todos los que faltan por entregar.</param>
@@ -60,7 +62,7 @@ public record SheinOrderDto(
 public record SheinFilterParams(SheinStatus? Status = null, bool? Late = null, string? Search = null, int Page = 1, int PageSize = 20);
 
 /// <param name="ToBuyWithoutDeposit">Por comprar cuyo cliente no ha cubierto el anticipo.</param>
-public record SheinSummaryDto(int ToBuy, int Purchased, int InTransit, int Arrived, int Late, int ToBuyWithoutDeposit);
+public record SheinSummaryDto(int ToBuy, int Purchased, int InTransit, int Arrived, int Late, int ToBuyWithoutDeposit, int Delivered);
 
 /// <summary>Avanza a la vez los encargos de una compra que van por detrás de ese paso.</summary>
 /// <param name="Status">EnCamino o Llego. La entrega se marca por cliente.</param>

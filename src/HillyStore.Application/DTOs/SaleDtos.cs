@@ -122,7 +122,8 @@ public record SaleListItemDto(
     int ItemCount,
     decimal Total,
     decimal PaidAmount,
-    decimal Balance
+    decimal Balance,
+    string? CustomerPhone
 );
 
 /// <param name="From">Primer día, en hora de la tienda.</param>

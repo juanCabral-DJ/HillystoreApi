@@ -58,6 +58,7 @@ public sealed class SheinTests : IAsyncLifetime
         await MoveAsync("Entregado", ids[0]);
 
         Assert.Equal(1, (await _store.GetAsync(Url)).GetProperty("totalCount").GetInt32());
+        Assert.Equal(1, (await _store.GetAsync($"{Url}/summary")).GetProperty("delivered").GetInt32());
         var figures = await FiguresAsync();
         Assert.Equal((150m, 150m), (Amount(figures, "sheinPurchases"), Amount(figures, "costOfSales")));
     }
@@ -194,6 +195,19 @@ public sealed class SheinTests : IAsyncLifetime
 
         await MoveAsync("PorComprar", id);
         Assert.Equal(0, Amount(await FiguresAsync(), "sheinPurchases"));
+    }
+
+    [Fact]
+    public async Task ItemTotal_IsTheOrdersPrice_NotTheSales()
+    {
+        // 3 × 100 − 10 = 290; al devolver una quedan 2 de 3 partes
+        var sale = await SellSheinAsync(0.01m, new { kind = "Shein", description = "Blusa", unitPrice = 100, quantity = 3, discountAmount = 10 }, Shein(500));
+        Assert.Equal(290, Amount((await _store.GetAsync(Url)).GetProperty("items")[0], "itemTotal"));
+
+        await _store.PostAsync($"/api/admin/sales/{Id(sale)}/returns", new { items = new[] { new { saleItemId = ItemId(sale), quantity = 1 } }, reason = "Ya no la quiere" });
+
+        var order = (await _store.GetAsync(Url)).GetProperty("items")[0];
+        Assert.Equal((193.33m, 2), (Amount(order, "itemTotal"), order.GetProperty("quantity").GetInt32()));
     }
 
     [Fact]

@@ -53,7 +53,24 @@ public sealed class StorefrontTests : IAsyncLifetime
         return images.Select(i => i.Id).ToArray();
     });
 
+    private async Task<Dictionary<string, int>> CategoryCountsAsync(string query = "") =>
+        (await _client.GetFromJsonAsync<JsonElement>($"/api/categories{query}")).EnumerateArray()
+            .ToDictionary(c => c.GetProperty("slug").GetString()!, c => c.GetProperty("productCount").GetInt32());
+
     // --- Flujos correctos ---
+
+    [Fact]
+    public async Task Categories_CountProducts_ForEachAudience()
+    {
+        await CreateProductAsync();
+        await _client.PostAsJsonAsync("/api/admin/products", new { name = "Camisa", price = 100, audience = "Hombres", categoryId = 2, isAvailable = true, isFeatured = false });
+
+        var (all, men) = (await CategoryCountsAsync(), await CategoryCountsAsync("?audience=Hombres"));
+
+        Assert.Equal((1, 1), (all["vestidos"], all["camisas"]));
+        Assert.Equal(1, men["camisas"]);
+        Assert.DoesNotContain("vestidos", men.Keys); // es solo de mujeres
+    }
 
     [Fact]
     public async Task Catalog_ShowsThePrimaryImage()
@@ -117,6 +134,18 @@ public sealed class StorefrontTests : IAsyncLifetime
         var detail = await _client.GetFromJsonAsync<JsonElement>($"/api/products/{product.GetProperty("slug").GetString()}");
         var remaining = Assert.Single(detail.GetProperty("images").EnumerateArray().ToArray());
         Assert.True(remaining.GetProperty("isPrimary").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Categories_DoNotCountWhatCannotBeBought()
+    {
+        var soldOut = (await CreateProductAsync()).GetProperty("id").GetInt32();
+        var hidden = (await CreateProductAsync("Otro")).GetProperty("id").GetInt32();
+        await _client.PutAsJsonAsync($"/api/admin/products/{soldOut}/stock", new { lines = new[] { new { quantity = 0 } } });
+        await _client.PatchAsJsonAsync($"/api/admin/products/{hidden}/availability", new { isAvailable = false });
+
+        Assert.Equal(0, (await CategoryCountsAsync())["vestidos"]);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync("/api/categories?audience=Ninos")).StatusCode);
     }
 
     [Fact]
